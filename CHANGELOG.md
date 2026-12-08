@@ -2,10 +2,20 @@
 
 All notable user-visible changes to Better Displays Pro will be documented here.
 
-## [Unreleased]
+## [1.1.7] - 2026-12-08
 
 ### Fixed
 
+- Some monitors briefly disconnect when their mode changes, and automatic
+  restore could answer that with another modeset. It now modesets at most
+  once every 15 seconds, and checks the displays are still the same a moment
+  before applying. Reload
+  recovery keeps its own short retries. Thanks @calmasacow (#8).
+- When an automatic restore fails while a monitor is replaced on the same
+  port, the old monitor's layout is no longer forced onto the new one.
+  Thanks @calmasacow (#8).
+- The Keep/Revert countdown closes the panel and the fullscreen arranger, so
+  they can no longer cover it or hold its keyboard input. Thanks @calmasacow (#8).
 - With a Turkish locale, monitor and profile names containing "i" or "I"
   (such as HDMI-A-1) failed validation, so those displays could not be read
   or applied. Name checks now use the C collation order, also when the

@@ -12,6 +12,9 @@ chmod +x "$root/bin/omarchy"
 export NOTIFY_LOG="$root/notifications"
 export PATH="$root/bin:$PATH" XDG_RUNTIME_DIR="$root/runtime" XDG_STATE_HOME="$root/state" XDG_CONFIG_HOME="$root/config"
 export HYPRCTL_LOG="$root/log" HYPRCTL_MONITORS="$root/monitors" MONITOR_SYSFS_ROOT="$root/sysfs" LAYOUT_WATCHDOG_DISABLED=1
+# Most cases model deliberate reconnects far apart in time; the burst cases
+# below set the real 15-second limit and stability wait.
+export AUTO_RESTORE_COOLDOWN=0 AUTO_RESTORE_STABLE_SECONDS=0
 script="$(dirname "$0")/../apply-layout.sh"
 store="$XDG_STATE_HOME/omarchy/displays/profiles.json"
 live_x() { jq -r --arg name "${1:-DP-1}" '.[] | select(.name == $name) | .x' "$HYPRCTL_MONITORS"; }
@@ -133,6 +136,50 @@ notifications_before=$(wc -l < "$NOTIFY_LOG")
 bash "$script" restore-after-reload
 test "$(live_x)" = 0
 test "$(wc -l < "$NOTIFY_LOG")" = "$notifications_before"
+cp "$root/drifted-monitors" "$HYPRCTL_MONITORS"
+
+# A modeset can cause its own disconnect/reconnect burst. Within 15 seconds
+# of an automatic modeset the burst does not modeset again, and the skipped
+# generation stays consumed afterwards.
+export AUTO_RESTORE_COOLDOWN=15
+rm -f "$XDG_RUNTIME_DIR/omarchy-displays/auto-last-attempt"
+printf '[]' > "$HYPRCTL_MONITORS"; observe
+cp "$root/drifted-monitors" "$HYPRCTL_MONITORS"; observe
+test "$(live_x)" = 0
+cp "$HYPRCTL_LOG" "$root/after-first-restore"
+printf '[]' > "$HYPRCTL_MONITORS"; observe
+cp "$root/drifted-monitors" "$HYPRCTL_MONITORS"; observe
+cmp "$HYPRCTL_LOG" "$root/after-first-restore"
+test "$(live_x)" = 100
+AUTO_RESTORE_COOLDOWN=0 observe
+cmp "$HYPRCTL_LOG" "$root/after-first-restore"
+
+# Reload recovery is not limited (it makes its own few attempts), so a
+# reload right after an automatic restore still puts the layout back.
+bash "$script" restore-after-reload
+test "$(live_x)" = 0
+export AUTO_RESTORE_COOLDOWN=0
+
+# When the monitor is replaced on the same port while the automatic apply
+# fails, the old monitor's layout is not rolled back onto the new one.
+printf '[]' > "$HYPRCTL_MONITORS"; observe
+jq '.[0].x=250' "$root/drifted-monitors" > "$HYPRCTL_MONITORS"
+gen=$(generation)
+mv "$root/bin/hyprctl" "$root/bin/hyprctl-real"
+printf '%s\n' '#!/bin/bash' \
+  'if [[ $1 == eval ]]; then' \
+  '  jq '\''.[0].serial="replacement"'\'' "$HYPRCTL_MONITORS" > "$HYPRCTL_MONITORS.tmp"; mv "$HYPRCTL_MONITORS.tmp" "$HYPRCTL_MONITORS"' \
+  '  HYPRCTL_FAIL_EVAL=1 exec "$(dirname "$0")/hyprctl-real" "$@"' \
+  'fi' \
+  'exec "$(dirname "$0")/hyprctl-real" "$@"' > "$root/bin/hyprctl"
+chmod +x "$root/bin/hyprctl"
+: > "$HYPRCTL_LOG"
+if bash "$script" auto-restore "$gen" allow; then
+  echo 'failed automatic apply reported success' >&2; exit 1
+fi
+grep -q 'position = "0x0"' "$HYPRCTL_LOG"
+grep -q 'position = "250x0"' "$HYPRCTL_LOG" && { echo 'rolled back onto a replaced monitor' >&2; exit 1; }
+mv "$root/bin/hyprctl-real" "$root/bin/hyprctl"
 cp "$root/drifted-monitors" "$HYPRCTL_MONITORS"
 
 # Manual preview and automatic restore share the snapshot/apply lock.

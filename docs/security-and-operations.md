@@ -33,7 +33,7 @@ saved topology. Expired claims do not block restore.
 
 | Path | Contents | Lifetime |
 |---|---|---|
-| `${XDG_RUNTIME_DIR:-/tmp}/omarchy-displays/` | Mode `0700` preview transactions and before/proposed JSON | Removed after Keep/Revert; stale data disappears with the runtime directory |
+| `${XDG_RUNTIME_DIR:-/tmp}/omarchy-displays/` | Mode `0700` preview transactions and before/proposed JSON; the last automatic-restore generation and attempt time | Removed after Keep/Revert; stale data disappears with the runtime directory |
 | `${XDG_RUNTIME_DIR:-/tmp}/omarchy-displays-edid/` | Mode `0600` EDID hash/native-resolution cache | Runtime cache |
 | `${XDG_STATE_HOME:-~/.local/state}/omarchy/displays/profiles.json` | Mode `0600` versioned profile store (schema v2): profiles, connected sets, topology, workspace assignments | Persists until the user removes it |
 | `${XDG_STATE_HOME:-~/.local/state}/omarchy/displays/layout.json` | Legacy schema-v1 layout, retained as a recovery backup after migration | Removed only after the first confirmed v2 Keep; pre-migration files are never deleted without a match |

@@ -701,10 +701,22 @@ sync_hyprland_rules_from_live() {
 # The runtime generation fence survives per-screen widget recreation: each
 # observed connected set is handled once, and observing a different set re-arms
 # it, even when that set is unknown or editing/busy prevents restoration.
+# Put the layout from before a failed automatic restore back, but only onto
+# the same displays: when the connected set changed meanwhile (a monitor was
+# replaced on the same port), the old monitor's mode must not be forced onto
+# the new one.
+rollback_if_same_displays() {
+  local generation="$1" previous="$2" fresh
+  fresh=$(monitor_snapshot) || return 0
+  [[ $(jq -r .hardwareGeneration <<<"$fresh") == "$generation" ]] || return 0
+  apply_payload_settled "$previous" >/dev/null 2>&1 || true
+}
+
 auto_restore_layout() {
   local expected="$1" permission="$2"
   local snapshot generation store plan source monitors workspaces anchor previous
   local id undo_dir fresh confirmed before_active after_active created_profile title body
+  local now last_attempt
   snapshot=$(monitor_snapshot) || return 2
   generation=$(jq -r .hardwareGeneration <<<"$snapshot")
   [[ $generation == "$expected" ]] || return 0
@@ -734,22 +746,39 @@ auto_restore_layout() {
     | {name:$t.name,x:$t.x,y:$t.y,width:($m.w|tonumber),height:($m.h|tonumber),refreshRate:($m.r|tonumber),scale:$t.scale,transform:$t.transform}
       + (if $t.mirrorOf then {mirrorOf:$t.mirrorOf} else {} end) end]' <<<"$snapshot") || return 2
 
+  # A modeset can cause its own disconnect/reconnect burst, which would ask
+  # for another restore. Allow one automatic modeset every 15 seconds; the
+  # skipped generation stays consumed, so a burst cannot loop. Reload recovery
+  # makes its own few bounded attempts and is not limited here, but its
+  # modesets still start the 15 seconds.
+  now=$(date +%s)
+  if [[ ${AUTO_RESTORE_IGNORE_COOLDOWN:-0} != 1 ]]; then
+    last_attempt=0
+    [[ ! -f $runtime_root/auto-last-attempt ]] || last_attempt=$(<"$runtime_root/auto-last-attempt")
+    [[ $last_attempt =~ ^[0-9]+$ ]] || last_attempt=0
+    (( now - last_attempt >= ${AUTO_RESTORE_COOLDOWN:-15} )) || return 0
+  fi
+
   # Identity can change between matching and applying (a dock re-enumerating).
-  # Never apply a plan made for a different set of displays.
+  # Wait a moment and require the same displays again; never apply a plan made
+  # for a different set.
+  sleep "${AUTO_RESTORE_STABLE_SECONDS:-1}"
   fresh=$(monitor_snapshot) || return 2
   [[ $(jq -r .hardwareGeneration <<<"$fresh") == "$generation" ]] || return 1
 
+  printf '%s\n' "$now" >"$runtime_root/auto-last-attempt"
   if ! apply_payload_settled "$monitors"; then
-    apply_payload_settled "$previous" >/dev/null 2>&1 || true
+    rollback_if_same_displays "$generation" "$previous"
     return 1
   fi
-  apply_workspace_payload "$workspaces"
 
   fresh=$(monitor_snapshot) || return 2
+  [[ $(jq -r .hardwareGeneration <<<"$fresh") == "$generation" ]] || return 1
+  apply_workspace_payload "$workspaces"
   confirmed=$(reconcile_actual "$monitors" "$fresh" "$previous")
   if jq -e '[.reasons[] | select(.code == "output-lost" or .code == "output-disabled")] | length > 0' \
       <<<"$confirmed" >/dev/null; then
-    apply_payload_settled "$previous" >/dev/null 2>&1 || true
+    rollback_if_same_displays "$generation" "$previous"
     jq -c '.reasons' <<<"$confirmed" >&2
     return 1
   fi
@@ -1287,7 +1316,7 @@ case "$command" in
       settle=${RELOAD_RESTORE_SETTLE:-1.5}
       for ((attempt = 1; attempt <= attempts; attempt++)); do
         rm -f -- "$runtime_root/auto-generation"
-        AUTO_RESTORE_QUIET=1 auto_restore_layout \
+        AUTO_RESTORE_QUIET=1 AUTO_RESTORE_IGNORE_COOLDOWN=1 auto_restore_layout \
           "$(monitor_snapshot | jq -r .hardwareGeneration)" allow || true
         sleep "$settle"
         if remembered_layout_holds; then

@@ -53,6 +53,15 @@ Panel {
   property bool layoutDragging: false
   property bool layoutApplying: false
   property bool layoutConfirmationPending: false
+  onLayoutConfirmationPendingChanged: {
+    if (root.layoutConfirmationPending) {
+      // The Keep/Revert countdown must not be covered: release the editor's
+      // exclusive input now (the popup's open binding hides it at once) and
+      // close the panel once this change has been handled.
+      root.expandedLayoutOpen = false
+      if (root.opened) Qt.callLater(root.close)
+    }
+  }
   property int layoutConfirmationSeconds: 0
   property string layoutTransactionId: ""
   property string layoutProcessAction: ""
@@ -1536,9 +1545,6 @@ Panel {
           root.refresh()
           if (root.staleCancellationRequested)
             Qt.callLater(root.cancelStaleDisplayPreview)
-          // The compact confirmation overlay is independent of the bar icon,
-          // so close the full menu before per-screen bars are recreated.
-          if (root.opened) Qt.callLater(root.close)
         } else {
           root.stagedDisplaySettings = ({})
           root.displaySettingsBeforePreview = ({})
@@ -1717,7 +1723,7 @@ Panel {
     anchorItem: button
     owner: root
     bar: root.bar
-    open: root.opened
+    open: root.opened && !root.layoutConfirmationPending
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(1200), root.panelWidthCap)
     contentHeight: panel.fittedContentHeight(Style.space(600), root.panelHeightCap)

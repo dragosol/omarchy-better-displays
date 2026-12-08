@@ -145,7 +145,12 @@ model alone, so identical monitors without serials are not guessed at: they are
 told apart by the port they are plugged into, and their layout comes back only
 while each one is on the port it was kept on.
 Restoring waits for the connection to settle, runs once per connected set, and
-never interrupts a change you are making in the panel.
+never interrupts a change you are making in the panel. Some monitors briefly
+disconnect when their mode changes; to keep that from starting a loop, an
+automatic restore happens at most once every 15 seconds, and a restore that
+fails is never rolled back onto a different monitor that appeared meanwhile.
+While **Keep** / **Revert** is counting down, the panel and the fullscreen
+arranger close so they cannot cover it.
 
 The schema-v2 store keeps identity evidence, modes, arrangement, workspaces,
 anchor and preset variants for each connected set:
