@@ -3,7 +3,16 @@
 set -euo pipefail
 # Character ranges such as [A-Za-z] follow the collation order, which in
 # some locales (Turkish: tr_TR) leaves out letters like "i" and "I", so names
-# such as HDMI-A-1 failed validation. Name checks use the C order.
+# such as HDMI-A-1 failed validation. Name checks use the C order. LC_ALL
+# overrides LC_COLLATE, so its value moves to the individual categories first:
+# everything else stays in the user's locale.
+if [[ -n ${LC_ALL:-} ]]; then
+  for category in LC_CTYPE LC_NUMERIC LC_TIME LC_MONETARY LC_MESSAGES LC_PAPER \
+    LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION; do
+    export "$category=$LC_ALL"
+  done
+  unset LC_ALL category
+fi
 export LC_COLLATE=C
 
 runtime_base="${XDG_RUNTIME_DIR:-/tmp}"

@@ -8,7 +8,8 @@ All notable user-visible changes to Better Displays Pro will be documented here.
 
 - With a Turkish locale, monitor and profile names containing "i" or "I"
   (such as HDMI-A-1) failed validation, so those displays could not be read
-  or applied. Name checks now use the C collation order.
+  or applied. Name checks now use the C collation order, also when the
+  locale is set through LC_ALL. Thanks @yeggis (#11).
 
 ## [1.1.6] - 2026-11-23
 
