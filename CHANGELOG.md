@@ -2,6 +2,14 @@
 
 All notable user-visible changes to Better Displays Pro will be documented here.
 
+## [Unreleased]
+
+### Added
+
+- Finer text size stops: 13, 15 and 18 px join the slider, for in-between
+  sizes on 27" 1440p and similar screens.
+- A 1.33 scale preset (1920x1080 logical on a 1440p screen).
+
 ## [1.1.7] - 2026-12-08
 
 ### Fixed

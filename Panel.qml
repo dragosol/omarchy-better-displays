@@ -287,7 +287,7 @@ Panel {
   //                  j/k walks each row.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
-  readonly property var scalePresets: ["1", "1.25", "1.6", "2", "3", "4"]
+  readonly property var scalePresets: ["1", "1.25", "1.33", "1.6", "2", "3", "4"]
   readonly property var scaleValues: {
     if (selectedDisplayPreview)
       return Model.availableScales(scalePresets, selectedDisplayPreview.width,
@@ -300,7 +300,7 @@ Panel {
 
   // Text size slider — curated macOS-style notches (px). The panel snaps to
   // these stops; the CLI (omarchy-display-text-size) accepts any integer in range.
-  readonly property var textSizeStops: [9, 10, 11, 12, 14, 16, 20]
+  readonly property var textSizeStops: [9, 10, 11, 12, 13, 14, 15, 16, 18, 20]
   // While a change is in flight, the chosen stop index overrides the live
   // base-size so the knob doesn't snap back during the file round-trip. -1 =
   // no pending change; follow Style.font.baseSize.
