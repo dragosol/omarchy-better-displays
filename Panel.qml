@@ -278,7 +278,7 @@ Panel {
   //                  j/k walks each row.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
-  readonly property var scalePresets: ["1", "1.25", "1.6", "2", "3", "4"]
+  readonly property var scalePresets: ["1", "1.25", "1.33", "1.6", "2", "3", "4"]
   readonly property var scaleValues: {
     if (selectedDisplayPreview)
       return Model.availableScales(scalePresets, selectedDisplayPreview.width,
@@ -291,11 +291,15 @@ Panel {
 
   // Text size slider — curated macOS-style notches (px). The panel snaps to
   // these stops; the CLI (omarchy-display-text-size) accepts any integer in range.
-  readonly property var textSizeStops: [9, 10, 11, 12, 14, 16, 20]
+  readonly property var textSizeStops: [9, 10, 11, 12, 13, 14, 15, 16, 18, 20]
   // While a change is in flight, the chosen stop index overrides the live
   // base-size so the knob doesn't snap back during the file round-trip. -1 =
   // no pending change; follow Style.font.baseSize.
   property int textSizePreviewIndex: -1
+
+  readonly property var barHeightStops: [22, 24, 26, 28, 30, 32, 34, 36, 40]
+  property int barHeightPreviewIndex: -1
+  property var shellTomlQueue: []
 
   // A text-size change reflows the whole panel (both font and spacing scale),
   // which slides rows under a stationary pointer and fires synthetic hover.
@@ -315,6 +319,8 @@ Panel {
     list.push("presets")
     if (brightnessAvailable) list.push("brightness")
     list.push("textsize")
+    list.push("shellscale")
+    list.push("barheight")
     if (layoutPreview.length > 0) list.push("arrangement")
     if (selectedDisplay) {
       if (!perMonitorWorkspaces) list.push("workspaces")
@@ -332,19 +338,20 @@ Panel {
     if (section === "refreshRate") return refreshRateOptions.length
     if (section === "rotation") return rotationOptions.length
     if (section === "scale") return scaleValues.length
+    if (section === "shellscale") return 2
     if (section === "presets") return 4
     if (section === "monitors") return displays.length
     return 0
   }
 
   function sectionIsSingleRow(section) {
-    return section === "brightness" || section === "textsize"
+    return section === "brightness" || section === "textsize" || section === "barheight"
       || section === "workspaces" || section === "resolution" || section === "scale"
       || section === "rotation" || section === "refreshRate" || section === "presets"
   }
 
   function sectionIsSlider(section) {
-    return section === "brightness" || section === "textsize" || section === "resolution"
+    return section === "brightness" || section === "textsize" || section === "barheight" || section === "resolution"
   }
 
   function sectionFirstIndex(section) {
@@ -441,6 +448,11 @@ Panel {
     }
     if (focusSection === "presets") {
       applyTopologyPreset(["internal", "extend", "external", "duplicate"][selectedIndex])
+      return
+    }
+    if (focusSection === "shellscale") {
+      if (selectedIndex === 0) toggleBarScaleWithFont()
+      else if (selectedIndex === 1) toggleSpacingScaleWithFont()
       return
     }
     if (focusSection === "monitors" && selectedIndex >= 0 && selectedIndex < displays.length) {
@@ -1235,6 +1247,82 @@ Panel {
     setTextSize(textSizeStops[idx])
   }
 
+  function currentBarBasePx() {
+    var v = Number(Style.barOverrides["size-horizontal"])
+    return (isFinite(v) && v > 0) ? Math.round(v) : 26
+  }
+
+  function nearestBarHeightStop(px) {
+    var best = 0
+    var bestDist = 1e9
+    for (var i = 0; i < barHeightStops.length; i++) {
+      var d = Math.abs(barHeightStops[i] - px)
+      if (d < bestDist) { bestDist = d; best = i }
+    }
+    return best
+  }
+
+  function currentBarHeightIndex() {
+    return barHeightPreviewIndex >= 0 ? barHeightPreviewIndex : nearestBarHeightStop(currentBarBasePx())
+  }
+
+  function displayedBarHeightCaption(dragging, liveValue) {
+    var basePx = dragging
+      ? barHeightStops[Math.round(liveValue)]
+      : (barHeightPreviewIndex >= 0 ? barHeightStops[barHeightPreviewIndex] : currentBarBasePx())
+    if (!dragging && Style.barScaleWithFont && Style.font.baseSize !== 12)
+      return basePx + "px -> " + Style.bar.sizeHorizontal + "px"
+    return basePx + "px"
+  }
+
+  function runShellToml(args) {
+    var cmd = ["bash", root.pluginScript("shell-toml.sh")].concat(args)
+    if (shellTomlProc.busy || shellTomlProc.running) {
+      shellTomlQueue = shellTomlQueue.concat([args])
+      return
+    }
+    shellTomlProc.launch(cmd)
+  }
+
+  function drainShellTomlQueue() {
+    if (shellTomlQueue.length === 0) return
+    var next = shellTomlQueue[0]
+    shellTomlQueue = shellTomlQueue.slice(1)
+    runShellToml(next)
+  }
+
+  function toggleBarScaleWithFont() {
+    markReflowing()
+    if (Style.barScaleWithFont)
+      runShellToml(["set", "bar", "scale-with-font", "false"])
+    else
+      runShellToml(["unset", "bar", "scale-with-font"])
+  }
+
+  function toggleSpacingScaleWithFont() {
+    markReflowing()
+    if (Style.spacingScaleWithFont)
+      runShellToml(["set", "spacing", "scale-with-font", "false"])
+    else
+      runShellToml(["unset", "spacing", "scale-with-font"])
+  }
+
+  function setBarHeight(px) {
+    if (px === 26)
+      runShellToml(["unset", "bar", "size-horizontal"])
+    else
+      runShellToml(["set", "bar", "size-horizontal", String(px)])
+  }
+
+  function adjustBarHeight(deltaSteps) {
+    var idx = currentBarHeightIndex() + deltaSteps
+    if (idx < 0) idx = 0
+    if (idx > barHeightStops.length - 1) idx = barHeightStops.length - 1
+    markReflowing()
+    barHeightPreviewIndex = idx
+    setBarHeight(barHeightStops[idx])
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -1645,6 +1733,14 @@ Panel {
     stdout: StdioCollector { waitForEnd: true }
   }
 
+  BoundedProcess {
+    id: shellTomlProc
+    runner: root.pluginScript("bounded.sh")
+    deadlineSeconds: 5
+    stdout: StdioCollector { waitForEnd: true }
+    onFinished: root.drainShellTomlQueue()
+  }
+
   // Clears the hover-suppression flag once the reflow triggered by a text-size
   // change has settled.
   Timer {
@@ -1664,6 +1760,12 @@ Panel {
       if (root.textSizePreviewIndex >= 0
           && root.nearestTextStop(Style.font.baseSize) === root.textSizePreviewIndex)
         root.textSizePreviewIndex = -1
+    }
+    function onBarOverridesChanged() {
+      root.markReflowing()
+      if (root.barHeightPreviewIndex >= 0
+          && root.nearestBarHeightStop(root.currentBarBasePx()) === root.barHeightPreviewIndex)
+        root.barHeightPreviewIndex = -1
     }
   }
 
@@ -1735,6 +1837,7 @@ Panel {
         else if (dx !== 0) {
           if (root.focusSection === "brightness") root.adjustBrightness(dx * 5)
           else if (root.focusSection === "textsize") root.adjustTextSize(dx)
+          else if (root.focusSection === "barheight") root.adjustBarHeight(dx)
           else if (root.focusSection === "arrangement") root.selectAdjacentDisplay(dx)
           else root.moveCursorH(dx)
         }
@@ -2129,6 +2232,117 @@ Panel {
                   onHoveredChanged: if (hovered && !root.reflowingText) {
                     root.cursorActive = true
                     root.focusSection = "textsize"
+                    root.selectedIndex = -1
+                  }
+                }
+              }
+
+              Repeater {
+                model: [
+                  { label: "Scale bar with text", checked: Style.barScaleWithFont, kind: "bar" },
+                  { label: "Scale spacing with text", checked: Style.spacingScaleWithFont, kind: "spacing" }
+                ]
+
+                CursorSurface {
+                  id: shellScaleRow
+                  required property var modelData
+                  required property int index
+                  width: parent.width
+                  implicitHeight: shellScaleContent.implicitHeight + Style.space(8)
+                  hasCursor: root.cursorActive && root.focusSection === "shellscale" && root.selectedIndex === index
+                  onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(shellScaleRow)
+                  bordered: true
+                  foreground: root.bar.foreground
+
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      if (shellScaleRow.modelData.kind === "bar") root.toggleBarScaleWithFont()
+                      else root.toggleSpacingScaleWithFont()
+                    }
+                  }
+
+                  Row {
+                    id: shellScaleContent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: Style.space(10)
+                    anchors.rightMargin: Style.space(6)
+                    spacing: Style.space(8)
+
+                    Text {
+                      width: parent.width - shellScaleSwitch.width - parent.spacing
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: shellScaleRow.modelData.label
+                      color: root.bar.foreground
+                      font.family: root.bar.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                      elide: Text.ElideRight
+                    }
+
+                    ToggleSwitch {
+                      id: shellScaleSwitch
+                      anchors.verticalCenter: parent.verticalCenter
+                      checked: shellScaleRow.modelData.checked
+                      cursorRing: false
+                      foreground: root.bar.foreground
+                      onToggled: {
+                        if (shellScaleRow.modelData.kind === "bar") root.toggleBarScaleWithFont()
+                        else root.toggleSpacingScaleWithFont()
+                      }
+                    }
+                  }
+
+                  HoverHandler {
+                    onHoveredChanged: if (hovered && !root.reflowingText) {
+                      root.cursorActive = true
+                      root.focusSection = "shellscale"
+                      root.selectedIndex = shellScaleRow.index
+                    }
+                  }
+                }
+              }
+            }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(4)
+
+              ColumnHeader {
+                text: "BAR HEIGHT"
+                caption: root.displayedBarHeightCaption(barHeightSlider.dragging, barHeightSlider.liveValue)
+              }
+
+              CursorSurface {
+                id: barHeightRow
+                width: parent.width
+                height: barHeightSlider.implicitHeight + Style.spacing.controlGap
+                hasCursor: root.cursorActive && root.focusSection === "barheight"
+                onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(barHeightRow)
+                foreground: root.bar.foreground
+                outline: true
+
+                PanelSlider {
+                  id: barHeightSlider
+                  bar: root.bar
+                  anchors.fill: parent
+                  anchors.leftMargin: Style.space(6)
+                  anchors.rightMargin: Style.space(6)
+                  minimum: 0
+                  maximum: root.barHeightStops.length - 1
+                  step: 1
+                  integer: true
+                  tickCount: root.barHeightStops.length
+                  value: root.currentBarHeightIndex()
+                  onReleased: function(v) { root.setBarHeight(root.barHeightStops[Math.round(v)]) }
+                }
+
+                HoverHandler {
+                  onHoveredChanged: if (hovered && !root.reflowingText) {
+                    root.cursorActive = true
+                    root.focusSection = "barheight"
                     root.selectedIndex = -1
                   }
                 }

@@ -2,6 +2,17 @@
 
 All notable user-visible changes to Better Displays Pro will be documented here.
 
+## [Unreleased]
+
+### Added
+
+- Finer text size stops: 13, 15 and 18 px join the slider, for in-between
+  sizes on 27" 1440p and similar screens.
+- A bar height slider and switches for whether the bar and the spacing grow
+  with the text size. They write `[bar]` and `[spacing]` keys in
+  `~/.config/omarchy/shell.toml` atomically, leaving other sections alone.
+- A 1.33 scale preset (1920x1080 logical on a 1440p screen).
+
 ## [1.1.6] - 2026-11-23
 
 ### Fixed
