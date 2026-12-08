@@ -1,5 +1,10 @@
 #!/bin/bash
 
+# Character ranges such as [A-Za-z] follow the collation order, which in
+# some locales (Turkish: tr_TR) leaves out letters like "i" and "I", so names
+# such as HDMI-A-1 failed validation. Name checks use the C order.
+export LC_COLLATE=C
+
 script_dir=$(cd "$(dirname "$0")" && pwd)
 # The panel runs this through bounded.sh (overall deadline, capped output);
 # each program it calls also has its own deadline below.
