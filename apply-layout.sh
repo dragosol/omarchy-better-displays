@@ -1,6 +1,10 @@
 #!/bin/bash
 
 set -euo pipefail
+# Character ranges such as [A-Za-z] follow the collation order, which in
+# some locales (Turkish: tr_TR) leaves out letters like "i" and "I", so names
+# such as HDMI-A-1 failed validation. Name checks use the C order.
+export LC_COLLATE=C
 
 runtime_base="${XDG_RUNTIME_DIR:-/tmp}"
 runtime_root="$runtime_base/omarchy-displays"

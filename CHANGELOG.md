@@ -13,6 +13,12 @@ All notable user-visible changes to Better Displays Pro will be documented here.
   `~/.config/omarchy/shell.toml` atomically, leaving other sections alone.
 - A 1.33 scale preset (1920x1080 logical on a 1440p screen).
 
+### Fixed
+
+- With a Turkish locale, monitor and profile names containing "i" or "I"
+  (such as HDMI-A-1) failed validation, so those displays could not be read
+  or applied. Name checks now use the C collation order.
+
 ## [1.1.6] - 2026-11-23
 
 ### Fixed
