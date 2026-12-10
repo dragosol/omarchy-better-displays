@@ -1,3 +1,18 @@
+var _I18n = typeof require === "function" ? require("./I18n.js") : null
+
+function tr(i18n, key, fallback, args) {
+  if (_I18n) return _I18n.tr(i18n, key, fallback, args)
+  if (i18n && typeof i18n.t === "function") return i18n.t(key, fallback, args)
+  var raw = String(fallback !== undefined ? fallback : key)
+  return args && args.length ? raw.replace(/%([1-9]\d*)/g, function(m, i) { return args[i - 1] !== undefined ? String(args[i - 1]) : m }) : raw
+}
+
+function fmtNum(i18n, value, decimals) {
+  if (_I18n) return _I18n.fmtNum(i18n, value, decimals)
+  if (i18n && typeof i18n.formatNumber === "function") return i18n.formatNumber(value, decimals)
+  var n = Number(value); return !isFinite(n) ? String(value) : (decimals !== undefined ? n.toFixed(decimals) : String(n))
+}
+
 function clampBrightness(value) {
   var n = Number(value)
   if (!isFinite(n)) return 1
@@ -96,7 +111,7 @@ function parseDisplayMode(mode) {
   }
 }
 
-function availableResolutions(modes, preferredResolution) {
+function availableResolutions(modes, preferredResolution, i18n) {
   var seen = {}
   var resolutions = []
   for (var i = 0; Array.isArray(modes) && i < modes.length; i++) {
@@ -120,8 +135,11 @@ function availableResolutions(modes, preferredResolution) {
 
   resolutions.forEach(function(resolution) {
     resolution.recommended = resolution.width + "x" + resolution.height === preferredKey
-    resolution.label = resolution.width + " × " + resolution.height
-      + (resolution.recommended ? " (Recommended)" : "")
+    var w = fmtNum(i18n, resolution.width)
+    var h = fmtNum(i18n, resolution.height)
+    resolution.label = resolution.recommended
+      ? tr(i18n, "model.resolution.recommended", "%1 × %2 (Recommended)", [w, h])
+      : w + " × " + h
   })
   resolutions.sort(function(a, b) {
     return a.recommended === b.recommended ? 0 : (a.recommended ? -1 : 1)
@@ -139,7 +157,7 @@ function matchingResolutionValue(options, width, height) {
   return ""
 }
 
-function availableRefreshRates(modes, width, height) {
+function availableRefreshRates(modes, width, height, i18n) {
   var targetWidth = Math.round(finiteNumber(width, 0))
   var targetHeight = Math.round(finiteNumber(height, 0))
   var seen = {}
@@ -150,7 +168,7 @@ function availableRefreshRates(modes, width, height) {
     var key = String(parsed.refreshRate)
     if (seen[key]) continue
     seen[key] = true
-    rates.push({ value: key, refreshRate: parsed.refreshRate, label: key + " Hz" })
+    rates.push({ value: key, refreshRate: parsed.refreshRate, label: fmtNum(i18n, parsed.refreshRate) + " Hz" })
   }
   rates.sort(function(a, b) { return b.refreshRate - a.refreshRate })
   return rates
@@ -239,16 +257,16 @@ function retainDisplaySettings(displays, stagedSettings) {
   return retained
 }
 
-function brightnessName(percent) {
+function brightnessName(percent, i18n) {
   var p = Math.round(percent)
-  if (p >= 95) return "Sun blast"
-  if (p >= 80) return "Solar flare"
-  if (p >= 65) return "Golden hour"
-  if (p >= 45) return "Even day"
-  if (p >= 30) return "Soft glow"
-  if (p >= 20) return "Lamp light"
-  if (p >= 10) return "Candlelit"
-  return "Night owl"
+  if (p >= 95) return tr(i18n, "model.brightness.sun_blast", "Sun blast")
+  if (p >= 80) return tr(i18n, "model.brightness.solar_flare", "Solar flare")
+  if (p >= 65) return tr(i18n, "model.brightness.golden_hour", "Golden hour")
+  if (p >= 45) return tr(i18n, "model.brightness.even_day", "Even day")
+  if (p >= 30) return tr(i18n, "model.brightness.soft_glow", "Soft glow")
+  if (p >= 20) return tr(i18n, "model.brightness.lamp_light", "Lamp light")
+  if (p >= 10) return tr(i18n, "model.brightness.candlelit", "Candlelit")
+  return tr(i18n, "model.brightness.night_owl", "Night owl")
 }
 
 function finiteNumber(value, fallback) {
@@ -274,9 +292,9 @@ function cycleDisplayIndex(currentIndex, displayCount, direction) {
   return (current + step + count) % count
 }
 
-function displayLabel(display) {
+function displayLabel(display, i18n) {
   var name = String(display && display.name || "").trim()
-  if (/^(eDP|LVDS|DSI)-/i.test(name)) return "Built-in Display"
+  if (/^(eDP|LVDS|DSI)-/i.test(name)) return tr(i18n, "model.display.built_in", "Built-in Display")
 
   var make = String(display && display.make || "").trim()
   var model = String(display && display.model || "").trim()
@@ -293,7 +311,7 @@ function displayLabel(display) {
   return description || name
 }
 
-function fitDisplayLayout(displays, canvasWidth, canvasHeight, padding, utilization) {
+function fitDisplayLayout(displays, canvasWidth, canvasHeight, padding, utilization, i18n) {
   var usable = []
   var inset = Math.max(0, finiteNumber(padding, 0))
   var width = Math.max(1, finiteNumber(canvasWidth, 1) - inset * 2)
@@ -311,15 +329,15 @@ function fitDisplayLayout(displays, canvasWidth, canvasHeight, padding, utilizat
 
     usable.push({
       name: String(display.name || ""),
-      label: displayLabel(display),
+      label: displayLabel(display, i18n),
       focused: display.focused === true,
       mirrorOf: display.mirrorOf && display.mirrorOf !== "none" ? String(display.mirrorOf) : null,
       logicalX: finiteNumber(display.x, 0),
       logicalY: finiteNumber(display.y, 0),
       logicalWidth: (rotated ? pixelHeight : pixelWidth) / scale,
       logicalHeight: (rotated ? pixelWidth : pixelHeight) / scale,
-      modeLabel: pixelWidth + " × " + pixelHeight + (Math.abs(scale - 1) > 0.001
-        ? " · " + Math.round(scale * 100) / 100 + "x" : "")
+      modeLabel: fmtNum(i18n, pixelWidth) + " × " + fmtNum(i18n, pixelHeight) + (Math.abs(scale - 1) > 0.001
+        ? " · " + fmtNum(i18n, Math.round(scale * 100) / 100) + "x" : "")
     })
   }
 
@@ -383,10 +401,10 @@ function normalizeDisplayLayout(items) {
   })
 }
 
-function refitDisplayLayout(displays, previewItems, canvasWidth, canvasHeight, padding, utilization) {
+function refitDisplayLayout(displays, previewItems, canvasWidth, canvasHeight, padding, utilization, i18n) {
   var positions = normalizeDisplayLayout(previewItems)
   if (positions.length === 0)
-    return fitDisplayLayout(displays, canvasWidth, canvasHeight, padding, utilization)
+    return fitDisplayLayout(displays, canvasWidth, canvasHeight, padding, utilization, i18n)
 
   var byName = {}
   for (var i = 0; i < positions.length; i++) byName[positions[i].name] = positions[i]
@@ -397,7 +415,7 @@ function refitDisplayLayout(displays, previewItems, canvasWidth, canvasHeight, p
     return Object.assign({}, display, { x: position.x, y: position.y })
   })
 
-  return fitDisplayLayout(staged, canvasWidth, canvasHeight, padding, utilization)
+  return fitDisplayLayout(staged, canvasWidth, canvasHeight, padding, utilization, i18n)
 }
 
 function nearestSnap(value, candidates, threshold) {
@@ -928,7 +946,7 @@ function shouldAutoResetDisplayLayout(state) {
   return !state.dirty && !state.dragging && !state.confirmationPending && !state.applying
 }
 
-function displayConfirmationPolicy(match) {
+function displayConfirmationPolicy(match, i18n) {
   match = match || {}
   var status = String(match.status || "new")
   var profileId = String(match.profileId || "")
@@ -937,7 +955,7 @@ function displayConfirmationPolicy(match) {
     return {
       kind: "choose-profile",
       profileId: profileId,
-      message: "These displays moved connectors. Update the existing profile or save this layout as a new profile."
+      message: tr(i18n, "model.confirm.moved", "These displays moved connectors. Update the existing profile or save this layout as a new profile.")
     }
   }
   if (status === "weak" || status === "ambiguous") {
@@ -955,12 +973,12 @@ function displayConfirmationPolicy(match) {
       return {
         kind: "keep-uncertain",
         profileId: profileId,
-        message: "Display identity is unconfirmed, but each display matches a saved display on the same connector, so no display can silently swap."
+        message: tr(i18n, "model.confirm.keep_uncertain", "Display identity is unconfirmed, but each display matches a saved display on the same connector, so no display can silently swap.")
       }
     return {
       kind: "identify-first",
       profileId: profileId,
-      message: "Displays cannot safely match these displays. Revert, then use Identify before applying again."
+      message: tr(i18n, "model.confirm.identify_first", "Displays cannot safely match these displays. Revert, then use Identify before applying again.")
     }
   }
   return { kind: "keep", profileId: profileId, message: "" }
@@ -988,16 +1006,17 @@ function modeAdvertised(advertisedModes, width, height, refreshRate) {
   return false
 }
 
-function refreshLabel(rate, allRates) {
+function refreshLabel(rate, allRates, i18n) {
   var rounded = Math.round(rate)
   var clash = false
   for (var i = 0; Array.isArray(allRates) && i < allRates.length; i++) {
     if (allRates[i] !== rate && Math.round(allRates[i]) === rounded) clash = true
   }
-  return (clash ? String(Math.round(rate * 100) / 100) : String(rounded)) + " Hz"
+  var value = clash ? Math.round(rate * 100) / 100 : rounded
+  return fmtNum(i18n, value) + " Hz"
 }
 
-function resolutionChoices(modes, advertisedModes, nativeMode, preferredResolution) {
+function resolutionChoices(modes, advertisedModes, nativeMode, preferredResolution, i18n) {
   var nativeKey = nativeMode ? nativeMode.width + "x" + nativeMode.height : ""
   var preferred = String(preferredResolution || "").match(/^(\d+)x(\d+)/)
   if (!nativeKey && preferred) nativeKey = Number(preferred[1]) + "x" + Number(preferred[2])
@@ -1026,9 +1045,16 @@ function resolutionChoices(modes, advertisedModes, nativeMode, preferredResoluti
     var rate = entry.advertised ? entry.bestAdvertised : entry.maxRefresh
     entry.value = entry.width + "x" + entry.height + "@" + String(rate)
     entry.refreshRate = rate
-    entry.label = entry.width + " × " + entry.height
-      + (entry.native ? "  · native" : "")
-      + (entry.edidOnly ? "  · from EDID" : "")
+    var w = fmtNum(i18n, entry.width)
+    var h = fmtNum(i18n, entry.height)
+    if (entry.native && entry.edidOnly)
+      entry.label = tr(i18n, "model.resolution.native_edid", "%1 × %2  · native  · from EDID", [w, h])
+    else if (entry.native)
+      entry.label = tr(i18n, "model.resolution.native", "%1 × %2  · native", [w, h])
+    else if (entry.edidOnly)
+      entry.label = tr(i18n, "model.resolution.edid_only", "%1 × %2  · from EDID", [w, h])
+    else
+      entry.label = w + " × " + h
   })
   list.sort(function(a, b) {
     if (a.native !== b.native) return a.native ? -1 : 1
@@ -1037,7 +1063,7 @@ function resolutionChoices(modes, advertisedModes, nativeMode, preferredResoluti
   return list
 }
 
-function refreshChoices(modes, advertisedModes, width, height) {
+function refreshChoices(modes, advertisedModes, width, height, i18n) {
   var targetWidth = Math.round(finiteNumber(width, 0))
   var targetHeight = Math.round(finiteNumber(height, 0))
   var rates = []
@@ -1053,18 +1079,18 @@ function refreshChoices(modes, advertisedModes, width, height) {
   }
   rates.sort(function(a, b) { return b.refreshRate - a.refreshRate })
   var all = rates.map(function(r) { return r.refreshRate })
-  rates.forEach(function(r) { r.label = refreshLabel(r.refreshRate, all) })
+  rates.forEach(function(r) { r.label = refreshLabel(r.refreshRate, all, i18n) })
   return rates
 }
 
-function formatMode(width, height, refreshRate) {
-  return width + " × " + height + " @ " + refreshLabel(Number(refreshRate), [])
+function formatMode(width, height, refreshRate, i18n) {
+  return fmtNum(i18n, width) + " × " + fmtNum(i18n, height) + " @ " + refreshLabel(Number(refreshRate), [], i18n)
 }
 
 // Explains how the current mode relates to what the monitor and connection
 // can do, and proposes the one-click best mode.
 //   level: "ok" | "suggest" | "limited" | "unknown"
-function modeInsight(display) {
+function modeInsight(display, i18n) {
   var result = { level: "unknown", title: "", detail: "", recommendation: null, nativeLabel: "" }
   if (!display) return result
   var modes = display.availableModes || []
@@ -1075,16 +1101,17 @@ function modeInsight(display) {
     if (first) native = { width: first.width, height: first.height, refreshRate: first.refreshRate }
   }
   if (!native) {
-    result.title = "Native mode unknown"
-    result.detail = "This display did not provide readable EDID data."
+    result.title = tr(i18n, "model.insight.native_unknown_title", "Native mode unknown")
+    result.detail = tr(i18n, "model.insight.native_unknown_detail", "This display did not provide readable EDID data.")
     return result
   }
 
-  var nativeRates = refreshChoices(modes, advertised, native.width, native.height)
+  var nativeRates = refreshChoices(modes, advertised, native.width, native.height, i18n)
   var offered = nativeRates.filter(function(r) { return !r.edidOnly })
   var edidOnly = nativeRates.filter(function(r) { return r.edidOnly })
   var monitorMax = nativeRates.length ? nativeRates[0].refreshRate : native.refreshRate
-  result.nativeLabel = native.width + " × " + native.height + " · up to " + refreshLabel(monitorMax, [])
+  result.nativeLabel = tr(i18n, "model.insight.native_up_to", "%1 × %2 · up to %3",
+    [fmtNum(i18n, native.width), fmtNum(i18n, native.height), refreshLabel(monitorMax, [], i18n)])
 
   var recommended = null
   if (offered.length) {
@@ -1111,23 +1138,25 @@ function modeInsight(display) {
     var runningFromEdid = edidOnly.some(function(r) { return Math.abs(r.refreshRate - current) <= 0.5 })
     if (fasterOffered.length) {
       result.level = "suggest"
-      result.title = "A better refresh rate is available"
-      result.detail = "The driver offers " + refreshLabel(fasterOffered[0].refreshRate, [])
-        + " at native resolution; you are running " + refreshLabel(current, []) + "."
+      result.title = tr(i18n, "model.insight.better_refresh_title", "A better refresh rate is available")
+      result.detail = tr(i18n, "model.insight.better_refresh_detail", "The driver offers %1 at native resolution; you are running %2.",
+        [refreshLabel(fasterOffered[0].refreshRate, [], i18n), refreshLabel(current, [], i18n)])
       result.recommendation = { width: native.width, height: native.height,
         refreshRate: fasterOffered[0].refreshRate, edidOnly: false }
     } else if (fasterEdid.length) {
       result.level = "limited"
-      result.title = "Native resolution"
-      result.detail = "The monitor's EDID also lists " + refreshLabel(fasterEdid[0].refreshRate, [])
-        + ", which the driver did not offer on this connection. Trying it is safe: it reverts in 15 seconds if the picture does not come back."
+      result.title = tr(i18n, "model.insight.native_res_title", "Native resolution")
+      result.detail = tr(i18n, "model.insight.edid_refresh_detail",
+        "The monitor's EDID also lists %1, which the driver did not offer on this connection. Trying it is safe: it reverts in 15 seconds if the picture does not come back.",
+        [refreshLabel(fasterEdid[0].refreshRate, [], i18n)])
       result.recommendation = { width: native.width, height: native.height,
         refreshRate: fasterEdid[0].refreshRate, edidOnly: true, tryOnly: true }
     } else {
       result.level = "ok"
-      result.title = "Native resolution"
-      result.detail = "Running at the monitor's native resolution and its highest refresh rate"
-        + (runningFromEdid ? ", using the monitor's own EDID timing because Hyprland did not list it." : ".")
+      result.title = tr(i18n, "model.insight.native_res_title", "Native resolution")
+      result.detail = runningFromEdid
+        ? tr(i18n, "model.insight.at_native_edid_detail", "Running at the monitor's native resolution and its highest refresh rate, using the monitor's own EDID timing because Hyprland did not list it.")
+        : tr(i18n, "model.insight.at_native_detail", "Running at the monitor's native resolution and its highest refresh rate.")
       result.recommendation = null
     }
     return result
@@ -1135,15 +1164,16 @@ function modeInsight(display) {
 
   if (!recommended) {
     result.level = "unknown"
-    result.title = "Native mode unavailable"
-    result.detail = "The monitor reports " + native.width + " × " + native.height + " but no usable timing for it."
+    result.title = tr(i18n, "model.insight.native_unavailable_title", "Native mode unavailable")
+    result.detail = tr(i18n, "model.insight.native_unavailable_detail", "The monitor reports %1 × %2 but no usable timing for it.",
+      [fmtNum(i18n, native.width), fmtNum(i18n, native.height)])
     return result
   }
   result.level = "suggest"
-  result.title = "Not at native resolution"
+  result.title = tr(i18n, "model.insight.not_native_title", "Not at native resolution")
   result.detail = recommended.edidOnly
-    ? "Hyprland did not list the native mode, but the monitor's EDID does. Previewing is safe: it reverts in 15 seconds if the picture does not come back."
-    : "Text and images are sharpest at the monitor's native resolution."
+    ? tr(i18n, "model.insight.not_native_edid_detail", "Hyprland did not list the native mode, but the monitor's EDID does. Previewing is safe: it reverts in 15 seconds if the picture does not come back.")
+    : tr(i18n, "model.insight.not_native_detail", "Text and images are sharpest at the monitor's native resolution.")
   return result
 }
 

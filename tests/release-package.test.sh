@@ -81,4 +81,63 @@ if find . -type l -print -quit | grep -q .; then
   exit 1
 fi
 
+test -s I18n.js
+test -s PluginTranslations.qml
+test -s ShellTranslations.qml
+test -s i18n/en.json
+if [[ -d i18n/.parts ]]; then
+  echo "release package must not ship i18n/.parts" >&2
+  exit 1
+fi
+
+rg -q 'Commons\.Translations' ShellTranslations.qml
+rg -q 'PluginTranslations' Panel.qml
+rg -q 'Qt\.resolvedUrl\("i18n"\)' Panel.qml
+
+for qml_file in *.qml; do
+  [[ $qml_file == "ShellTranslations.qml" ]] && continue
+  if rg -q 'Commons\.(Translations|I18n)' "$qml_file"; then
+    echo "$qml_file must not reference Commons.Translations or Commons.I18n directly" >&2
+    exit 1
+  fi
+done
+
+for catalog in i18n/*.json; do
+  jq -e '
+    type == "object" and length > 0 and
+    (to_entries | all(
+      (.key | type == "string" and test("^[a-z][A-Za-z0-9_.]*$")) and
+      (
+        (.value | type == "string" and length > 0) or
+        (.value | type == "object" and (.other | type == "string" and length > 0) and
+          (to_entries | all((.key | IN("zero", "one", "two", "few", "many", "other")) and (.value | type == "string" and length > 0))))
+      )
+    ))
+  ' "$catalog" >/dev/null || { echo "invalid i18n catalog: $catalog" >&2; exit 1; }
+done
+
+node -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const en = JSON.parse(fs.readFileSync("i18n/en.json", "utf8"));
+  const enKeys = Object.keys(en);
+  function placeholders(val) {
+    const texts = typeof val === "string" ? [val] : Object.values(val);
+    const set = new Set();
+    for (const t of texts) {
+      for (const m of String(t).matchAll(/%([1-9]\d*)/g)) set.add(m[1]);
+    }
+    return [...set].sort().join(",");
+  }
+  for (const file of fs.readdirSync("i18n").filter(f => f.endsWith(".json") && f !== "en.json")) {
+    const data = JSON.parse(fs.readFileSync(path.join("i18n", file), "utf8"));
+    for (const k of Object.keys(data)) {
+      if (!(k in en)) throw new Error(`${file} has unknown key ${k}`);
+      if (placeholders(data[k]) !== placeholders(en[k])) {
+        throw new Error(`${file} placeholder mismatch for key ${k}`);
+      }
+    }
+  }
+'
+
 echo "release package tests passed"

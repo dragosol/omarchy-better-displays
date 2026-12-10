@@ -12,12 +12,26 @@ import "DisplayEventModel.js" as DisplayEvents
 import "StudioModel.js" as Studio
 import "SessionGuard.js" as SessionGuard
 import "TextEditing.js" as TextEditing
+import "I18n.js" as PluginI18n
 
 Panel {
   id: root
   moduleName: "omarchy.monitor"
   ipcTarget: "omarchy.monitor"
   manageIpc: false
+
+  PluginTranslations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
+  readonly property var jsI18n: {
+    var _l = strings.language
+    var _s = strings.strings
+    var _f = strings.formatLocale
+    return PluginI18n.createTranslator(strings, function(v, d) { return strings.formatNumber(v, d) })
+  }
+  onJsI18nChanged: Qt.callLater(root.refitDisplayLayout)
 
   // manageIpc: false so this panel can own the single IpcHandler the target
   // permits — needed for the brightness + state methods below.
@@ -136,8 +150,13 @@ Panel {
 
   property bool healthOpen: false
   property string healthCopyStatus: ""
+  readonly property string healthCopyStatusText: root.healthCopyStatus === "copied"
+    ? strings.t("status.reportCopied", "Sanitized report copied.")
+    : root.healthCopyStatus === "failed"
+      ? strings.t("error.copyFailed", "Copy failed. Check that wl-copy and the Wayland clipboard are available.")
+      : ""
   readonly property var displayHealth: Studio.displayHealth(root.displays, root.profileMatch,
-    root.workspaceAssignmentsActual, root.displayTransitioning, Topology)
+    root.workspaceAssignmentsActual, root.displayTransitioning, Topology, root.jsI18n)
 
   function copyHealthReport() {
     if (healthCopyProc.busy) return
@@ -154,8 +173,8 @@ Panel {
       && root.displays.length > 0 && !root.displayTransitioning
       && generation !== "" && root.dismissedSetupGeneration !== generation
   }
-  readonly property var recommendedExtend: Studio.recommendedSetup(root.displays, "extend", Topology)
-  readonly property var recommendedMirror: Studio.recommendedSetup(root.displays, "mirror", Topology)
+  readonly property var recommendedExtend: Studio.recommendedSetup(root.displays, "extend", Topology, root.jsI18n)
+  readonly property var recommendedMirror: Studio.recommendedSetup(root.displays, "mirror", Topology, root.jsI18n)
   readonly property bool assistanceBusy: root.layoutApplying || root.layoutConfirmationPending
     || root.profileActionBusy || root.layoutDirty || root.layoutDragging || root.displayTransitioning
     || restoreLayoutProc.busy
@@ -179,7 +198,7 @@ Panel {
   property bool profileActionBusy: false
   property string pendingProfileDeleteId: ""
   readonly property var displayConfirmationPolicy:
-    Model.displayConfirmationPolicy(profileMatch)
+    Model.displayConfirmationPolicy(profileMatch, root.jsI18n)
   readonly property real layoutPadding: Style.space(10)
   readonly property real expandedLayoutPadding: Style.space(24)
   readonly property int layoutConfirmationDuration: 15
@@ -210,14 +229,16 @@ Panel {
       if (display && display.enabled)
         result.push({
           value: display.name,
-          label: display.name + (display.mirrorOf && display.mirrorOf !== "none" ? " (mirroring " + display.mirrorOf + ")" : "")
+          label: display.mirrorOf && display.mirrorOf !== "none"
+            ? strings.t("display.mirroringOption", "%1 (mirroring %2)").arg(display.name).arg(display.mirrorOf)
+            : display.name
         })
     }
     return result
   }
   readonly property var identifyEntries: DisplayEvents.identifyEntries(displays)
   readonly property var duplicatePlan: Topology.prepareDuplicatePreview(
-    displays, stagedDisplaySettings, anchorDisplayName)
+    displays, stagedDisplaySettings, anchorDisplayName, root.jsI18n)
   readonly property string currentTopologyPreset: Topology.isDuplicateTopology(previewDisplays)
     ? "duplicate" : Topology.currentPreset(previewDisplays)
   readonly property bool internalPresetAvailable: Topology.presetAvailable(displays, "internal")
@@ -234,23 +255,28 @@ Panel {
     selectedDisplay ? selectedDisplay.availableModes : [],
     selectedDisplay ? (selectedDisplay.advertisedModes || selectedDisplay.availableModes) : [],
     selectedDisplay ? selectedDisplay.nativeMode : null,
-    selectedDisplay ? selectedDisplay.recommendedResolution : "")
+    selectedDisplay ? selectedDisplay.recommendedResolution : "",
+    root.jsI18n)
   readonly property string resolutionValue: selectedDisplayPreview
     ? Model.matchingResolutionValue(resolutionOptions, selectedDisplayPreview.width,
                                     selectedDisplayPreview.height)
     : ""
   readonly property var rotationOptions: [
-    { value: "0", label: "0°", tooltip: "Landscape" },
-    { value: "1", label: "90°", tooltip: "Portrait, rotated clockwise" },
-    { value: "2", label: "180°", tooltip: "Landscape, upside down" },
-    { value: "3", label: "270°", tooltip: "Portrait, rotated counter-clockwise" }
+    { value: "0", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(0)),
+      tooltip: strings.t("tooltip.rotationLandscape", "Landscape") },
+    { value: "1", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(90)),
+      tooltip: strings.t("tooltip.rotationPortraitCw", "Portrait, rotated clockwise") },
+    { value: "2", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(180)),
+      tooltip: strings.t("tooltip.rotationLandscapeFlipped", "Landscape, upside down") },
+    { value: "3", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(270)),
+      tooltip: strings.t("tooltip.rotationPortraitCcw", "Portrait, rotated counter-clockwise") }
   ]
   readonly property string rotationValue: selectedDisplayPreview
     ? String(Model.cleanTransform(selectedDisplayPreview.transform)) : "0"
   readonly property var refreshRateOptions: selectedDisplayPreview
     ? Model.refreshChoices(selectedDisplay ? selectedDisplay.availableModes : [],
                            selectedDisplay ? (selectedDisplay.advertisedModes || selectedDisplay.availableModes) : [],
-                           selectedDisplayPreview.width, selectedDisplayPreview.height)
+                           selectedDisplayPreview.width, selectedDisplayPreview.height, root.jsI18n)
     : []
   // Custom EDID modelines report a slightly drifted refresh, so the active
   // rate is the nearest option within half a hertz.
@@ -269,7 +295,7 @@ Panel {
     ? Object.assign({}, selectedDisplay, {
         width: selectedDisplayPreview.width, height: selectedDisplayPreview.height,
         refreshRate: selectedDisplayPreview.refreshRate })
-    : null)
+    : null, root.jsI18n)
   readonly property bool settingsBusy: layoutApplying || layoutConfirmationPending
   readonly property string recommendedScaleValue: Model.recommendedScale(selectedDisplayPreview, scaleValues)
 
@@ -745,7 +771,7 @@ Panel {
   // span ~10–20 points so casual tweaks change the label, while small
   // nudges within one band don't.
   function brightnessName(percent) {
-    return Model.brightnessName(percent)
+    return Model.brightnessName(percent, root.jsI18n)
   }
 
   function updateDisplays(displaysJson) {
@@ -843,7 +869,7 @@ Panel {
     if (!canvas || canvas.width <= 0 || canvas.height <= 0) return
     var fitted = Model.fitDisplayLayout(root.displays, canvas.width,
                                         canvas.height, root.activeLayoutPadding,
-                                        root.activeLayoutUtilization)
+                                        root.activeLayoutUtilization, root.jsI18n)
     root.layoutPreview = fitted.items
     root.layoutScale = fitted.scale
     root.arrangementDirty = false
@@ -862,7 +888,7 @@ Panel {
     var fitted = Model.refitDisplayLayout(root.previewDisplays, root.layoutPreview,
                                           canvas.width, canvas.height,
                                           root.activeLayoutPadding,
-                                          root.activeLayoutUtilization)
+                                          root.activeLayoutUtilization, root.jsI18n)
     root.layoutPreview = fitted.items
     root.layoutScale = fitted.scale
   }
@@ -965,7 +991,7 @@ Panel {
   function beginDisplayPreview(proposed, previous, scope, preset, workspaceOverride) {
     if (root.layoutApplying || root.layoutConfirmationPending) return
     if (proposed.length < 1 || previous.length < 1) {
-      root.layoutError = "Could not build valid display settings"
+      root.layoutError = strings.t("error.invalidSettings", "Could not build valid display settings")
       return
     }
     // Whatever built the proposal (drag, scale, resolution, rotation, enable,
@@ -999,7 +1025,7 @@ Panel {
     if (preset === "duplicate") {
       var duplicate = root.duplicatePlan
       if (!duplicate.changed || !duplicate.valid) {
-        root.layoutError = duplicate.reason || "Duplicate is unavailable"
+        root.layoutError = duplicate.reason || strings.t("error.duplicateUnavailable", "Duplicate is unavailable")
         return
       }
       root.anchorDisplayName = duplicate.source
@@ -1012,9 +1038,10 @@ Panel {
     }
     var transaction = Topology.preparePresetPreview(
       root.displays, root.stagedDisplaySettings, preset,
-      root.activeTopologyVariants ? root.activeTopologyVariants[preset] : null)
+      root.activeTopologyVariants ? root.activeTopologyVariants[preset] : null,
+      root.jsI18n)
     if (!transaction.changed || !transaction.valid) {
-      root.layoutError = transaction.reason || "This display preset is unavailable"
+      root.layoutError = transaction.reason || strings.t("error.presetUnavailable", "This display preset is unavailable")
       return
     }
     root.anchorDisplayName = Topology.validAnchor(transaction.proposed, transaction.anchor)
@@ -1057,7 +1084,7 @@ Panel {
     if (!root.workspaceDirty || root.layoutApplying || root.layoutConfirmationPending) return
     var monitors = Topology.buildTopologyPayload(root.previewDisplays, root.stagedDisplaySettings)
     if (monitors.length < 1) {
-      root.layoutError = "Could not build current display settings"
+      root.layoutError = strings.t("error.currentSettingsFailed", "Could not build current display settings")
       return
     }
     root.layoutApplying = true
@@ -1072,11 +1099,11 @@ Panel {
     if (!root.layoutConfirmationPending || root.layoutApplying || !root.layoutTransactionId) return
     var status = String((root.profileMatch || {}).status || "new")
     if (root.displayConfirmationPolicy.kind === "identify-first" && !profileChoice) {
-      root.layoutError = "Identify and map uncertain displays before keeping this profile."
+      root.layoutError = strings.t("error.identifyBeforeKeep", "Identify and map uncertain displays before keeping this profile.")
       return
     }
     if (status === "moved" && !profileChoice) {
-      root.layoutError = "Choose Update profile or Save as new in Profiles."
+      root.layoutError = strings.t("error.chooseMovedProfile", "Choose Update profile or Save as new in Profiles.")
       root.profileSectionOpen = true
       return
     }
@@ -1117,7 +1144,7 @@ Panel {
     if (root.layoutApplying || root.layoutConfirmationPending) return
 
     var transaction = Topology.prepareTogglePreview(
-      root.previewDisplays, root.stagedDisplaySettings, name)
+      root.previewDisplays, root.stagedDisplaySettings, name, root.jsI18n)
     if (!transaction.changed) return
     if (!transaction.valid) {
       root.layoutError = transaction.reason
@@ -1475,8 +1502,8 @@ Panel {
     stderr: StdioCollector { id: emergencyRevertError; waitForEnd: true }
     onFinished: function(exitCode) {
       if (exitCode !== 0) {
-        var message = Topology.explainBackendReport(emergencyRevertError.text)
-        root.layoutError = message || "Emergency display revert failed"
+        var message = Topology.explainBackendReport(emergencyRevertError.text, root.jsI18n)
+        root.layoutError = message || strings.t("error.emergencyRevertFailed", "Emergency display revert failed")
       }
       root.layoutConfirmationPending = false
       root.layoutConfirmationSeconds = 0
@@ -1493,8 +1520,7 @@ Panel {
     runner: root.pluginScript("bounded.sh")
     deadlineSeconds: 10
     onFinished: function(exitCode) {
-      root.healthCopyStatus = exitCode === 0 ? "Sanitized report copied."
-        : "Copy failed. Check that wl-copy and the Wayland clipboard are available."
+      root.healthCopyStatus = exitCode === 0 ? "copied" : "failed"
     }
   }
 
@@ -1508,7 +1534,7 @@ Panel {
       root.autoRestoreOwnsBusy = false
       if (exitCode !== 0) {
         var message = String(restoreLayoutError.text || "").trim()
-        root.layoutError = message || "Could not restore saved display layout"
+        root.layoutError = message || strings.t("error.restoreFailed", "Could not restore saved display layout")
       }
       root.refresh()
     }
@@ -1566,16 +1592,16 @@ Panel {
           layoutConfirmationTimer.stop()
           root.staleCancellationRequested = false
           if (completedAction === "cancel")
-            root.layoutError = "Displays changed. The preview was canceled and the available layout was restored."
+            root.layoutError = strings.t("status.displaysChangedCanceled", "Displays changed. The preview was canceled and the available layout was restored.")
           else if (completedAction === "keep") {
-            var adjustment = Topology.explainBackendReport(layoutApplyError.text)
+            var adjustment = Topology.explainBackendReport(layoutApplyError.text, root.jsI18n)
             if (adjustment) root.layoutError = adjustment
           }
           root.refresh()
         }
       } else {
-        var message = Topology.explainBackendReport(layoutApplyError.text)
-        root.layoutError = message || "Could not apply display layout"
+        var message = Topology.explainBackendReport(layoutApplyError.text, root.jsI18n)
+        root.layoutError = message || strings.t("error.applyFailed", "Could not apply display layout")
         if (completedAction === "preview") {
           if (root.layoutTransactionScope === "settings") {
             root.stagedDisplaySettings = root.displaySettingsBeforePreview
@@ -1607,7 +1633,7 @@ Panel {
         root.refresh()
       } else {
         var message = String(workspaceApplyError.text || "").trim()
-        root.layoutError = message || "Could not save workspace assignments"
+        root.layoutError = message || strings.t("error.saveWorkspacesFailed", "Could not save workspace assignments")
       }
     }
   }
@@ -1621,7 +1647,7 @@ Panel {
       root.profileActionBusy = false
       if (exitCode !== 0) {
         var message = String(profileActionError.text || "").trim()
-        root.layoutError = message || "Could not update display profile"
+        root.layoutError = message || strings.t("error.updateProfileFailed", "Could not update display profile")
       }
       root.refresh()
     }
@@ -1698,24 +1724,30 @@ Panel {
 
   function displayCaption(display) {
     if (!display) return ""
-    if (!display.enabled) return display.name + " · off"
-    if (display.mirrorOf && display.mirrorOf !== "none") return display.name + " · mirroring " + display.mirrorOf
-    return display.name + " · " + display.width + "×" + display.height + " @ "
-      + Model.refreshLabel(Number(display.refreshRate), [])
+    if (!display.enabled) return strings.t("display.off", "%1 · off").arg(display.name)
+    if (display.mirrorOf && display.mirrorOf !== "none")
+      return strings.t("display.mirroring", "%1 · mirroring %2").arg(display.name).arg(display.mirrorOf)
+    return strings.t("display.activeMode", "%1 · %2×%3 @ %4")
+      .arg(display.name)
+      .arg(strings.formatNumber(display.width))
+      .arg(strings.formatNumber(display.height))
+      .arg(Model.refreshLabel(Number(display.refreshRate), [], root.jsI18n))
   }
 
   function presetHint() {
-    if (root.displays.length < 2) return "Connect another display to extend or mirror."
-    if (root.duplicatePlan.valid !== true) return root.duplicatePlan.summary || "Mirror is unavailable."
+    if (root.displays.length < 2)
+      return strings.t("layout.connectAnotherHint", "Connect another display to extend or mirror.")
+    if (root.duplicatePlan.valid !== true)
+      return root.duplicatePlan.summary || strings.t("layout.mirrorUnavailable", "Mirror is unavailable.")
     return ""
   }
 
   function arrangementHintText() {
-    if (root.layoutConfirmationPending) return "CONFIRM CHANGES"
-    if (root.layoutApplying) return "APPLYING…"
-    if (root.arrangementEditing) return "ARROWS MOVE · ENTER DROPS"
-    if (root.layoutDirty) return "CHANGES READY"
-    return root.enabledDisplayCount > 1 ? "DRAG TO ARRANGE" : ""
+    if (root.layoutConfirmationPending) return strings.t("status.confirmChanges", "CONFIRM CHANGES")
+    if (root.layoutApplying) return strings.t("status.applyingUpper", "APPLYING…")
+    if (root.arrangementEditing) return strings.t("layout.arrowsMoveEnterDrops", "ARROWS MOVE · ENTER DROPS")
+    if (root.layoutDirty) return strings.t("status.changesReady", "CHANGES READY")
+    return root.enabledDisplayCount > 1 ? strings.t("layout.dragToArrange", "DRAG TO ARRANGE") : ""
   }
 
   KeyboardPanel {
@@ -1788,7 +1820,8 @@ Panel {
             spacing: Style.space(2)
 
             Text {
-              text: "Displays"
+              text: strings.t("panel.title", "Displays")
+              textFormat: Text.PlainText
               color: root.bar.foreground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.title
@@ -1799,16 +1832,26 @@ Panel {
               width: parent.width
               text: {
                 var parts = []
-                parts.push(root.enabledDisplayCount + " of " + root.displays.length + " on")
+                parts.push(strings.t("status.displaysOn", "%1 OF %2 ON")
+                  .arg(strings.formatNumber(root.enabledDisplayCount))
+                  .arg(strings.formatNumber(root.displays.length)))
                 var preset = root.currentTopologyPreset
                 if (root.displays.length > 1)
-                  parts.push(preset === "duplicate" ? "mirrored" : (preset === "internal" ? "built-in only"
-                    : (preset === "external" ? "external only" : "extended")))
+                  parts.push(preset === "duplicate" ? strings.t("status.topologyMirrored", "MIRRORED")
+                    : (preset === "internal" ? strings.t("status.topologyInternal", "BUILT-IN ONLY")
+                    : (preset === "external" ? strings.t("status.topologyExternal", "EXTERNAL ONLY")
+                    : strings.t("status.topologyExtended", "EXTENDED"))))
                 var status = String((root.profileMatch || {}).status || "new")
-                parts.push(status === "exact" ? "saved profile" : (status === "new" ? "new setup" : "profile " + status))
-                if (root.displayTransitioning) parts.push("connections changing…")
-                return parts.join(" · ").toUpperCase()
+                parts.push(status === "exact" ? strings.t("status.profileSaved", "SAVED PROFILE")
+                  : status === "new" ? strings.t("status.profileNew", "NEW SETUP")
+                  : status === "moved" ? strings.t("status.profileMoved", "PROFILE MOVED")
+                  : status === "weak" ? strings.t("status.profileWeak", "PROFILE UNCERTAIN")
+                  : status === "ambiguous" ? strings.t("status.profileAmbiguous", "PROFILE AMBIGUOUS")
+                  : strings.t("status.profileOther", "PROFILE %1").arg(status.toUpperCase()))
+                if (root.displayTransitioning) parts.push(strings.t("status.connectionsChanging", "CONNECTIONS CHANGING…"))
+                return parts.join(" · ")
               }
+              textFormat: Text.PlainText
               color: root.mutedForeground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
@@ -1825,9 +1868,9 @@ Panel {
             spacing: Style.spacing.xs
 
             Button {
-              text: root.identifyActive ? "Identifying…" : "Identify"
+              text: root.identifyActive ? strings.t("action.identifying", "Identifying…") : strings.t("action.identify", "Identify")
               iconText: "󰍹"
-              tooltipText: "Show each display's name on its screen"
+              tooltipText: strings.t("tooltip.identify", "Show each display's name on its screen")
               bordered: true
               enabled: root.enabledDisplayCount > 0
               foreground: root.bar.foreground
@@ -1836,9 +1879,9 @@ Panel {
               onClicked: root.showIdentifyOverlay()
             }
             Button {
-              text: "Rescan"
+              text: strings.t("action.rescan", "Rescan")
               iconText: "󰑐"
-              tooltipText: "Re-read connected displays and their modes"
+              tooltipText: strings.t("tooltip.rescan", "Re-read connected displays and their modes")
               bordered: true
               enabled: !stateProc.busy
               foreground: root.bar.foreground
@@ -1847,9 +1890,9 @@ Panel {
               onClicked: root.refresh("manual")
             }
             Button {
-              text: "Full screen"
+              text: strings.t("action.fullScreen", "Full screen")
               iconText: "󰊓"
-              tooltipText: "Arrange displays in a full-screen editor"
+              tooltipText: strings.t("tooltip.fullScreen", "Arrange displays in a full-screen editor")
               bordered: true
               enabled: root.enabledDisplayCount > 1 && !root.layoutApplying
               foreground: root.bar.foreground
@@ -1892,7 +1935,10 @@ Panel {
               width: parent.width
               spacing: Style.space(6)
 
-              ColumnHeader { text: "DISPLAYS"; caption: root.displayTransitioning ? "CHANGING…" : "CLICK TO SELECT" }
+              ColumnHeader {
+                text: strings.t("section.displays", "DISPLAYS")
+                caption: root.displayTransitioning ? strings.t("status.changing", "CHANGING…") : strings.t("display.clickToSelect", "CLICK TO SELECT")
+              }
 
               Repeater {
                 model: root.displays
@@ -1951,7 +1997,7 @@ Panel {
 
                       Text {
                         width: parent.width
-                        text: Model.displayLabel(displayCard.modelData)
+                        text: Model.displayLabel(displayCard.modelData, root.jsI18n)
                         textFormat: Text.PlainText
                         color: root.bar.foreground
                         font.family: root.bar.fontFamily
@@ -1981,8 +2027,8 @@ Panel {
 
                       PanelToolTip {
                         visible: cardSwitch.containsMouse
-                        text: !displayCard.canToggle ? "At least one display must stay on"
-                          : (displayCard.modelData.enabled ? "Turn this display off" : "Turn this display on")
+                        text: !displayCard.canToggle ? strings.t("tooltip.keepOneDisplayOn", "At least one display must stay on")
+                          : (displayCard.modelData.enabled ? strings.t("tooltip.turnDisplayOff", "Turn this display off") : strings.t("tooltip.turnDisplayOn", "Turn this display on"))
                       }
                     }
                   }
@@ -1994,7 +2040,7 @@ Panel {
               width: parent.width
               spacing: Style.space(6)
 
-              ColumnHeader { text: "LAYOUT" }
+              ColumnHeader { text: strings.t("section.layout", "LAYOUT") }
 
               Grid {
                 id: presetGrid
@@ -2005,14 +2051,14 @@ Panel {
 
                 Repeater {
                   model: [
-                    { preset: "extend", label: "Extend", available: root.extendPresetAvailable,
-                      tip: "Use every display as one large desktop" },
-                    { preset: "duplicate", label: "Mirror", available: root.duplicatePlan.valid === true,
-                      tip: "Show the same picture on every display" },
-                    { preset: "internal", label: "Built-in only", available: root.internalPresetAvailable,
-                      tip: "Turn off external displays" },
-                    { preset: "external", label: "External only", available: root.externalPresetAvailable,
-                      tip: "Turn off the built-in display" }
+                    { preset: "extend", label: strings.t("layout.extend", "Extend"), available: root.extendPresetAvailable,
+                      tip: strings.t("tooltip.layoutExtend", "Use every display as one large desktop") },
+                    { preset: "duplicate", label: strings.t("layout.mirror", "Mirror"), available: root.duplicatePlan.valid === true,
+                      tip: strings.t("tooltip.layoutMirror", "Show the same picture on every display") },
+                    { preset: "internal", label: strings.t("layout.builtInOnly", "Built-in only"), available: root.internalPresetAvailable,
+                      tip: strings.t("tooltip.layoutBuiltInOnly", "Turn off external displays") },
+                    { preset: "external", label: strings.t("layout.externalOnly", "External only"), available: root.externalPresetAvailable,
+                      tip: strings.t("tooltip.layoutExternalOnly", "Turn off the built-in display") }
                   ]
 
                   Button {
@@ -2047,9 +2093,9 @@ Panel {
               spacing: Style.space(4)
 
               ColumnHeader {
-                text: "BRIGHTNESS"
+                text: strings.t("section.brightness", "BRIGHTNESS")
                 caption: root.brightnessAvailable
-                  ? Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.brightnessPercent) + "%"
+                  ? strings.t("status.brightnessPercent", "%1%").arg(strings.formatNumber(Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.brightnessPercent)))
                   : ""
               }
 
@@ -2092,7 +2138,7 @@ Panel {
 
               Caption {
                 visible: !root.brightnessAvailable
-                text: "The focused display has no software brightness control. Use the monitor's own buttons."
+                text: strings.t("display.noSoftwareBrightness", "The focused display has no software brightness control. Use the monitor's own buttons.")
               }
             }
 
@@ -2101,10 +2147,10 @@ Panel {
               spacing: Style.space(4)
 
               ColumnHeader {
-                text: "TEXT SIZE"
-                caption: (textSizeSlider.dragging
+                text: strings.t("section.textSize", "TEXT SIZE")
+                caption: strings.t("text.sizePx", "%1px").arg(strings.formatNumber(textSizeSlider.dragging
                   ? root.textSizeStops[Math.round(textSizeSlider.liveValue)]
-                  : root.displayedTextPx()) + "px"
+                  : root.displayedTextPx()))
               }
 
               CursorSurface {
@@ -2182,7 +2228,7 @@ Panel {
 
                 Text {
                   width: parent.width
-                  text: "New display setup. Pick a starting point; every option previews first."
+                  text: strings.t("layout.newSetupPrompt", "New display setup. Pick a starting point; every option previews first.")
                   textFormat: Text.PlainText
                   color: root.bar.foreground
                   font.family: root.bar.fontFamily
@@ -2197,7 +2243,7 @@ Panel {
 
                   Button {
                     width: parent.cellWidth
-                    text: "Recommended Extend"
+                    text: strings.t("layout.recommendedExtend", "Recommended Extend")
                     tooltipText: root.recommendedExtend.valid ? root.recommendedExtend.summary : root.recommendedExtend.reason
                     bordered: true
                     enabled: root.recommendedExtend.valid && !root.assistanceBusy
@@ -2208,7 +2254,7 @@ Panel {
                   }
                   Button {
                     width: parent.cellWidth
-                    text: "Mirror"
+                    text: strings.t("layout.mirror", "Mirror")
                     tooltipText: root.recommendedMirror.valid ? root.recommendedMirror.summary : root.recommendedMirror.reason
                     bordered: true
                     enabled: root.recommendedMirror.valid && !root.assistanceBusy
@@ -2219,8 +2265,8 @@ Panel {
                   }
                   Button {
                     width: parent.cellWidth
-                    text: "Arrange manually"
-                    tooltipText: "Dismiss this suggestion and arrange the displays yourself"
+                    text: strings.t("layout.arrangeManually", "Arrange manually")
+                    tooltipText: strings.t("tooltip.arrangeManually", "Dismiss this suggestion and arrange the displays yourself")
                     bordered: true
                     foreground: root.bar.foreground
                     fontFamily: root.bar.fontFamily
@@ -2231,7 +2277,7 @@ Panel {
               }
             }
 
-            ColumnHeader { text: "ARRANGEMENT"; caption: root.arrangementHintText() }
+            ColumnHeader { text: strings.t("section.arrangement", "ARRANGEMENT"); caption: root.arrangementHintText() }
           }
 
           BorderSurface {
@@ -2256,6 +2302,7 @@ Panel {
                 required property var modelData
                 required property int index
 
+                strings: strings
                 display: modelData
                 tileIndex: index
                 foreground: root.bar.foreground
@@ -2282,7 +2329,8 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               anchors.bottom: parent.bottom
               anchors.bottomMargin: Style.space(10)
-              text: "Turn on or connect another display to arrange them."
+              text: strings.t("layout.connectAnotherToArrange", "Turn on or connect another display to arrange them.")
+              textFormat: Text.PlainText
               color: root.mutedForeground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
@@ -2311,7 +2359,12 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Style.spacing.controlPaddingX
                 anchors.rightMargin: Style.spacing.controlPaddingX
-                text: "Keep these display settings? Reverting in " + root.layoutConfirmationSeconds + " seconds."
+                text: strings.tn("layout.confirmRevertingIn", root.layoutConfirmationSeconds,
+                  root.layoutConfirmationSeconds === 1
+                    ? "Keep these display settings? Reverting in %1 second."
+                    : "Keep these display settings? Reverting in %1 seconds.")
+                  .arg(strings.formatNumber(root.layoutConfirmationSeconds))
+                textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
@@ -2341,8 +2394,10 @@ Panel {
               Button {
                 width: parent.cellWidth
                 text: root.layoutConfirmationPending
-                  ? (root.layoutProcessAction === "revert" ? "Reverting…" : "Revert")
-                  : "Reset"
+                  ? (root.layoutProcessAction === "revert"
+                      ? strings.t("action.reverting", "Reverting…")
+                      : strings.t("action.revert", "Revert"))
+                  : strings.t("action.reset", "Reset")
                 enabled: !root.layoutApplying && (root.layoutConfirmationPending || root.layoutDirty)
                 foreground: root.bar.foreground
                 fontFamily: root.bar.fontFamily
@@ -2362,11 +2417,11 @@ Panel {
               Button {
                 width: parent.cellWidth
                 text: root.layoutConfirmationPending
-                  ? (root.layoutProcessAction === "keep" ? "Keeping…"
-                     : root.displayConfirmationPolicy.kind === "choose-profile" ? "Choose a profile below"
-                     : root.displayConfirmationPolicy.kind === "identify-first" ? "Identify first"
-                     : "Keep (" + root.layoutConfirmationSeconds + ")")
-                  : (root.layoutApplying ? "Applying…" : "Apply")
+                  ? (root.layoutProcessAction === "keep" ? strings.t("action.keeping", "Keeping…")
+                     : root.displayConfirmationPolicy.kind === "choose-profile" ? strings.t("action.chooseProfileBelow", "Choose a profile below")
+                     : root.displayConfirmationPolicy.kind === "identify-first" ? strings.t("action.identifyFirst", "Identify first")
+                     : strings.t("action.keepCountdown", "Keep (%1)").arg(strings.formatNumber(root.layoutConfirmationSeconds)))
+                  : (root.layoutApplying ? strings.t("action.applying", "Applying…") : strings.t("action.apply", "Apply"))
                 enabled: !root.layoutApplying && (root.layoutConfirmationPending || root.layoutDirty)
                 active: root.layoutDirty || root.layoutConfirmationPending
                 foreground: root.bar.foreground
@@ -2391,9 +2446,14 @@ Panel {
               spacing: Style.space(6)
 
               ColumnHeader {
-                text: "WORKSPACES"
-                caption: (root.selectedDisplay ? "ON " + Model.displayLabel(root.selectedDisplay).toUpperCase() + " · " : "")
-                  + (root.workspaceDirty ? "PRESS APPLY" : "CLICK TO ASSIGN")
+                text: strings.t("section.workspaces", "WORKSPACES")
+                caption: root.selectedDisplay
+                  ? (root.workspaceDirty
+                      ? strings.t("workspace.onDisplayApply", "ON %1 · PRESS APPLY").arg(Model.displayLabel(root.selectedDisplay, root.jsI18n))
+                      : strings.t("workspace.onDisplayAssign", "ON %1 · CLICK TO ASSIGN").arg(Model.displayLabel(root.selectedDisplay, root.jsI18n)))
+                  : (root.workspaceDirty
+                      ? strings.t("workspace.pressApply", "PRESS APPLY")
+                      : strings.t("workspace.clickToAssign", "CLICK TO ASSIGN"))
               }
 
               Row {
@@ -2410,8 +2470,9 @@ Panel {
                     required property int index
                     width: workspaceRow.cellWidth
                     text: modelData === 10 ? "0" : String(modelData)
-                    tooltipText: "Toggle workspace " + (modelData === 10 ? "10 (0 key)" : modelData)
-                      + " for the selected display"
+                    tooltipText: modelData === 10
+                      ? strings.t("tooltip.toggleWorkspace10", "Toggle workspace 10 (0 key) for the selected display")
+                      : strings.t("tooltip.toggleWorkspace", "Toggle workspace %1 for the selected display").arg(strings.formatNumber(modelData))
                     selected: root.workspaceOwner(modelData) === root.selectedMonitorName
                     hasCursor: root.cursorActive && root.focusSection === "workspaces" && root.selectedIndex === index
                     enabled: !root.settingsBusy
@@ -2447,13 +2508,13 @@ Panel {
                     ? anchorDropdown.width + anchorLabel.implicitWidth + Style.space(18) : 0)
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
-                  text: "PROFILES"
+                  text: strings.t("section.profiles", "PROFILES")
                   caption: {
                     var status = String((root.profileMatch || {}).status || "new")
-                    return status === "exact" ? "MATCHES A SAVED PROFILE"
-                      : status === "moved" ? "DISPLAYS MOVED PORTS"
-                      : status === "weak" || status === "ambiguous" ? "IDENTIFY DISPLAYS"
-                      : "REMEMBERED WHEN YOU KEEP"
+                    return status === "exact" ? strings.t("profile.statusExact", "MATCHES A SAVED PROFILE")
+                      : status === "moved" ? strings.t("profile.statusMoved", "DISPLAYS MOVED PORTS")
+                      : status === "weak" || status === "ambiguous" ? strings.t("profile.statusIdentify", "IDENTIFY DISPLAYS")
+                      : strings.t("profile.statusNew", "REMEMBERED WHEN YOU KEEP")
                   }
                 }
 
@@ -2463,7 +2524,8 @@ Panel {
                   anchors.rightMargin: Style.space(6)
                   anchors.verticalCenter: parent.verticalCenter
                   visible: root.anchorOptions.length > 1
-                  text: "Measure from"
+                  text: strings.t("profile.measureFrom", "Measure from")
+                  textFormat: Text.PlainText
                   color: root.mutedForeground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
@@ -2487,7 +2549,7 @@ Panel {
 
               Caption {
                 visible: root.profiles.length === 0
-                text: "No profiles yet. Keep a layout and it comes back by itself whenever these displays connect."
+                text: strings.t("profile.empty", "No profiles yet. Keep a layout and it comes back by itself whenever these displays connect.")
               }
 
               ListView {
@@ -2556,21 +2618,23 @@ Panel {
 
                       PanelActionButton {
                         iconText: "󰄬"
-                        tooltipText: modelData.id === root.activeProfileId ? "Active profile" : "Use this profile"
+                        tooltipText: modelData.id === root.activeProfileId
+                          ? strings.t("tooltip.activeProfile", "Active profile")
+                          : strings.t("tooltip.useProfile", "Use this profile")
                         enabled: !root.profileActionBusy && modelData.id !== root.activeProfileId
                         foreground: root.bar.foreground
                         onClicked: root.runProfileAction("select", modelData.id)
                       }
                       PanelActionButton {
                         iconText: "󰆏"
-                        tooltipText: "Duplicate profile"
+                        tooltipText: strings.t("tooltip.duplicateProfile", "Duplicate profile")
                         enabled: !root.profileActionBusy
                         foreground: root.bar.foreground
-                        onClicked: root.runProfileAction("duplicate", modelData.id, modelData.name + " Copy")
+                        onClicked: root.runProfileAction("duplicate", modelData.id, strings.t("profile.copyName", "%1 Copy").arg(modelData.name))
                       }
                       PanelActionButton {
                         iconText: "󰆴"
-                        tooltipText: "Delete profile"
+                        tooltipText: strings.t("tooltip.deleteProfile", "Delete profile")
                         enabled: !root.profileActionBusy
                         foreground: root.bar.foreground
                         hoverColor: Commons.Color.urgent
@@ -2589,7 +2653,7 @@ Panel {
 
                 Button {
                   width: parent.cellWidth
-                  text: "Update profile"
+                  text: strings.t("action.updateProfile", "Update profile")
                   bordered: true
                   enabled: !root.profileActionBusy
                   foreground: root.bar.foreground
@@ -2599,7 +2663,7 @@ Panel {
                 }
                 Button {
                   width: parent.cellWidth
-                  text: "Save as new"
+                  text: strings.t("action.saveAsNew", "Save as new")
                   bordered: true
                   enabled: !root.profileActionBusy
                   foreground: root.bar.foreground
@@ -2634,7 +2698,7 @@ Panel {
 
             Caption {
               visible: !root.selectedDisplay
-              text: "Turn on a display to change its settings."
+              text: strings.t("display.turnOnToEdit", "Turn on a display to change its settings.")
             }
 
             Column {
@@ -2644,7 +2708,7 @@ Panel {
 
               Text {
                 width: parent.width
-                text: root.selectedDisplay ? Model.displayLabel(root.selectedDisplay) : ""
+                text: root.selectedDisplay ? Model.displayLabel(root.selectedDisplay, root.jsI18n) : ""
                 textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
@@ -2655,8 +2719,8 @@ Panel {
               Text {
                 width: parent.width
                 text: root.selectedDisplay
-                  ? [root.selectedDisplay.name, Topology.transportLabel(root.selectedDisplay.transport),
-                     root.modeInsight.nativeLabel ? "native " + root.modeInsight.nativeLabel : ""]
+                  ? [root.selectedDisplay.name, Topology.transportLabel(root.selectedDisplay.transport, root.jsI18n),
+                     root.modeInsight.nativeLabel ? strings.t("display.nativeLabel", "native %1").arg(root.modeInsight.nativeLabel) : ""]
                       .filter(function(part) { return part }).join(" · ")
                   : ""
                 textFormat: Text.PlainText
@@ -2720,8 +2784,12 @@ Panel {
                   visible: !!root.modeInsight.recommendation
                   width: parent.width
                   text: root.modeInsight.recommendation
-                    ? (root.modeInsight.recommendation.tryOnly ? "Try " : "Use ") + Model.formatMode(root.modeInsight.recommendation.width,
-                        root.modeInsight.recommendation.height, root.modeInsight.recommendation.refreshRate)
+                    ? (root.modeInsight.recommendation.tryOnly
+                        ? strings.t("action.tryMode", "Try %1")
+                        : strings.t("action.useMode", "Use %1"))
+                        .arg(Model.formatMode(root.modeInsight.recommendation.width,
+                          root.modeInsight.recommendation.height,
+                          root.modeInsight.recommendation.refreshRate, root.jsI18n))
                     : ""
                   iconText: "󰁔"
                   bordered: true
@@ -2749,7 +2817,7 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Style.spacing.controlPaddingX
                 anchors.rightMargin: Style.spacing.controlPaddingX
-                text: "󰍺 Mirroring " + (root.selectedDisplay ? root.selectedDisplay.mirrorOf : "")
+                text: "󰍺 " + strings.t("display.mirroringSource", "Mirroring %1").arg(root.selectedDisplay ? root.selectedDisplay.mirrorOf : "")
                 textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
@@ -2764,7 +2832,7 @@ Panel {
               width: parent.width
               spacing: Style.space(4)
 
-              ColumnHeader { text: "RESOLUTION" }
+              ColumnHeader { text: strings.t("section.resolution", "RESOLUTION") }
 
               Dropdown {
                 id: resolutionDropdown
@@ -2793,8 +2861,8 @@ Panel {
               spacing: Style.space(4)
 
               ColumnHeader {
-                text: "REFRESH RATE"
-                caption: root.refreshRateOptions.some(function(o) { return o.edidOnly }) ? "* FROM EDID" : ""
+                text: strings.t("section.refreshRate", "REFRESH RATE")
+                caption: root.refreshRateOptions.some(function(o) { return o.edidOnly }) ? strings.t("display.fromEdidCaption", "* FROM EDID") : ""
               }
 
               Flow {
@@ -2813,8 +2881,8 @@ Panel {
                     width: refreshFlow.cellWidth
                     text: modelData.label + (modelData.edidOnly ? " *" : "")
                     tooltipText: modelData.edidOnly
-                      ? "Read from the monitor's EDID. Hyprland did not offer it, so the connection may not carry it; the preview reverts on its own."
-                      : Number(modelData.refreshRate).toFixed(2) + " Hz"
+                      ? strings.t("tooltip.edidRefreshRate", "Read from the monitor's EDID. Hyprland did not offer it, so the connection may not carry it; the preview reverts on its own.")
+                      : strings.t("display.refreshHz", "%1 Hz").arg(strings.formatNumber(Number(modelData.refreshRate), 2))
                     bordered: true
                     active: root.refreshRateValue === modelData.value
                     hasCursor: root.cursorActive && root.focusSection === "refreshRate" && root.selectedIndex === index
@@ -2841,10 +2909,11 @@ Panel {
               spacing: Style.space(4)
 
               ColumnHeader {
-                text: "SCALE"
+                text: strings.t("section.scale", "SCALE")
                 caption: root.recommendedScaleValue
-                  ? "SUGGESTED " + root.effectiveScale(root.recommendedScaleValue) + "x FOR THIS SIZE"
-                  : "SIZE OF EVERYTHING ON SCREEN"
+                  ? strings.t("scale.suggestedForSize", "SUGGESTED %1x FOR THIS SIZE")
+                      .arg(strings.formatNumber(Number(root.effectiveScale(root.recommendedScaleValue))))
+                  : strings.t("scale.sizeOfEverything", "SIZE OF EVERYTHING ON SCREEN")
               }
 
               Grid {
@@ -2874,7 +2943,7 @@ Panel {
               width: parent.width
               spacing: Style.space(4)
 
-              ColumnHeader { text: "ROTATION" }
+              ColumnHeader { text: strings.t("section.rotation", "ROTATION") }
 
               Row {
                 id: rotationRow
@@ -2917,11 +2986,14 @@ Panel {
               spacing: Style.space(4)
 
               ColumnHeader {
-                text: "DISPLAY HEALTH"
-                caption: root.displayHealth.issues.length ? root.displayHealth.issues.length + " TO REVIEW" : "ALL GOOD"
+                text: strings.t("section.displayHealth", "DISPLAY HEALTH")
+                caption: root.displayHealth.issues.length
+                  ? strings.tn("status.issuesToReview", root.displayHealth.issues.length, "%1 TO REVIEW")
+                      .arg(strings.formatNumber(root.displayHealth.issues.length))
+                  : strings.t("status.allGood", "ALL GOOD")
               }
 
-              Caption { text: root.healthCopyStatus || root.displayHealth.summary }
+              Caption { text: root.healthCopyStatusText || root.displayHealth.summary }
 
               Row {
                 width: parent.width
@@ -2930,8 +3002,8 @@ Panel {
 
                 Button {
                   width: parent.cellWidth
-                  text: "Copy report"
-                  tooltipText: "Copies a report without display names, serials, profile names or paths"
+                  text: strings.t("action.copyReport", "Copy report")
+                  tooltipText: strings.t("tooltip.copyReport", "Copies a report without display names, serials, profile names or paths")
                   bordered: true
                   enabled: !healthCopyProc.busy
                   foreground: root.bar.foreground
@@ -2941,8 +3013,8 @@ Panel {
                 }
                 Button {
                   width: parent.cellWidth
-                  text: "Preview safe repair"
-                  tooltipText: "Turns every display on side by side at advertised modes and clears mirroring. Reverts in 15 seconds unless kept."
+                  text: strings.t("action.previewSafeRepair", "Preview safe repair")
+                  tooltipText: strings.t("tooltip.previewSafeRepair", "Turns every display on side by side at advertised modes and clears mirroring. Reverts in %1 seconds unless kept.").arg(strings.formatNumber(root.layoutConfirmationDuration))
                   bordered: true
                   enabled: root.displayHealth.repairable && !root.assistanceBusy
                   foreground: root.bar.foreground
@@ -2960,6 +3032,7 @@ Panel {
 
   FullScreenArrangement {
     id: expandedWorkspace
+    strings: strings
     controller: root
     targetScreen: panel.screen
     foreground: root.bar.foreground
@@ -2969,6 +3042,8 @@ Panel {
   }
 
   IdentifyOverlay {
+    strings: strings
+    jsI18n: root.jsI18n
     entries: root.identifyEntries
     displays: root.displays
     fontFamily: root.bar.fontFamily
@@ -2976,6 +3051,7 @@ Panel {
   }
 
   DisplayConfirmationOverlay {
+    strings: strings
     preferredScreenName: root.confirmationTargetScreenName
     remainingSeconds: root.layoutConfirmationSeconds
     busy: root.layoutApplying
@@ -2995,8 +3071,9 @@ Panel {
     parent: keyCatcher
     anchors.fill: parent
     z: 100
-    message: "Delete this display profile? The live display layout will not change."
-    confirmText: "Delete"
+    message: strings.t("profile.deleteConfirm", "Delete this display profile? The live display layout will not change.")
+    cancelText: strings.t("action.cancel", "Cancel")
+    confirmText: strings.t("action.delete", "Delete")
     onCanceled: {
       opened = false
       root.pendingProfileDeleteId = ""
@@ -3064,10 +3141,16 @@ Panel {
     id: pill
     required property string scaleValue
     required property int scaleIndex
+    readonly property string formattedScale: {
+      var raw = root.effectiveScale(scaleValue)
+      return raw !== "" ? strings.formatNumber(Number(raw)) : ""
+    }
 
-    text: root.effectiveScale(scaleValue) + "x" + (root.recommendedScaleValue === scaleValue ? " •" : "")
+    text: root.recommendedScaleValue === scaleValue
+      ? strings.t("scale.pillSuggested", "%1x •").arg(formattedScale)
+      : strings.t("scale.pill", "%1x").arg(formattedScale)
     tooltipText: root.recommendedScaleValue === scaleValue
-      ? "Suggested for this display's pixel density" : ""
+      ? strings.t("tooltip.suggestedScale", "Suggested for this display's pixel density") : ""
     fontSize: Style.font.caption
     foreground: root.bar.foreground
     fontFamily: root.bar.fontFamily

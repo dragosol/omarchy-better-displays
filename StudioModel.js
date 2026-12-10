@@ -1,5 +1,20 @@
 // Read-only planning from advertised modes. No physical-size, device-class,
 // projector or PPI inference. Callers must use the normal preview transaction.
+var _I18n = typeof require === "function" ? require("./I18n.js") : null
+
+function tr(i18n, key, fallback, args) {
+  if (_I18n) return _I18n.tr(i18n, key, fallback, args)
+  if (i18n && typeof i18n.t === "function") return i18n.t(key, fallback, args)
+  var raw = String(fallback !== undefined ? fallback : key)
+  return args && args.length ? raw.replace(/%([1-9]\d*)/g, function(m, i) { return args[i - 1] !== undefined ? String(args[i - 1]) : m }) : raw
+}
+
+function fmtNum(i18n, value, decimals) {
+  if (_I18n) return _I18n.fmtNum(i18n, value, decimals)
+  if (i18n && typeof i18n.formatNumber === "function") return i18n.formatNumber(value, decimals)
+  var n = Number(value); return !isFinite(n) ? String(value) : (decimals !== undefined ? n.toFixed(decimals) : String(n))
+}
+
 function advertisedModes(display) {
   return (Array.isArray(display.availableModes) ? display.availableModes : []).map(function(raw) {
     var m = String(raw).match(/^(\d+)x(\d+)@(\d+(?:\.\d+)?)(?:Hz)?$/)
@@ -16,46 +31,51 @@ function conservativeMode(modes) {
     .sort(function(a,b) { return Math.abs(a.refreshRate-60)-Math.abs(b.refreshRate-60) || a.refreshRate-b.refreshRate })[0]
 }
 
-function displayHealth(displays, match, workspaces, transitioning, topology) {
+function displayHealth(displays, match, workspaces, transitioning, topology, i18n) {
   var group = Array.isArray(displays) ? displays : []
   var issues = []
   function add(code, message) { issues.push({code:code, message:message}) }
-  if (transitioning) add("transitioning", "Displays are settling. Refresh after the connection finishes.")
-  if (!group.length) add("no-displays", "No display snapshot is available. Refresh before making changes.")
+  if (transitioning)
+    add("transitioning", tr(i18n, "studio.health.transitioning", "Displays are settling. Refresh after the connection finishes."))
+  if (!group.length)
+    add("no-displays", tr(i18n, "studio.health.no_displays", "No display snapshot is available. Refresh before making changes."))
   var status = String((match || {}).status || "new")
   if (status === "weak" || status === "moved" || status === "ambiguous" || (match || {}).legacyConnectorOnly)
-    add("identity-uncertain", "Profile identity is uncertain. Use Identify and Profiles; automatic restore is not allowed.")
+    add("identity-uncertain", tr(i18n, "studio.health.identity_uncertain", "Profile identity is uncertain. Use Identify and Profiles; automatic restore is not allowed."))
   var enabled = {}
   group.forEach(function(d) { if (d.enabled !== false) enabled[d.name] = d })
   group.forEach(function(d, index) {
-    var label = "Display " + (index+1)
+    var displayNum = fmtNum(i18n, index + 1)
     var modes = advertisedModes(d)
-    if (d.enabled === false) add("disabled", label + " is disabled (this may be intentional).")
-    if (!modes.length) add("modes-unknown", label + " has no advertised modes. Check the cable/dock and refresh; repair is unavailable.")
+    if (d.enabled === false)
+      add("disabled", tr(i18n, "studio.health.disabled", "Display %1 is disabled (this may be intentional).", [displayNum]))
+    if (!modes.length)
+      add("modes-unknown", tr(i18n, "studio.health.modes_unknown", "Display %1 has no advertised modes. Check the cable/dock and refresh; repair is unavailable.", [displayNum]))
     else if (d.enabled !== false && !modes.some(function(m) {
       return m.width === Number(d.width) && m.height === Number(d.height)
         && Math.abs(m.refreshRate-Number(d.refreshRate)) <= 0.05
-    })) add("mode-unavailable", label + " is using a mode absent from its advertised list.")
+    }))
+      add("mode-unavailable", tr(i18n, "studio.health.mode_unavailable", "Display %1 is using a mode absent from its advertised list.", [displayNum]))
     if (d.enabled !== false && (!(Number(d.scale) > 0) || !isFinite(Number(d.scale))
         || Math.abs(Number(d.width)/Number(d.scale)-Math.round(Number(d.width)/Number(d.scale))) > 0.01
         || Math.abs(Number(d.height)/Number(d.scale)-Math.round(Number(d.height)/Number(d.scale))) > 0.01))
-      add("invalid-scale", label + " has an invalid or fractional logical pixel size.")
+      add("invalid-scale", tr(i18n, "studio.health.invalid_scale", "Display %1 has an invalid or fractional logical pixel size.", [displayNum]))
     if (d.mirrorOf && d.mirrorOf !== "none"
         && (!enabled[d.mirrorOf] || d.mirrorOf === d.name
             || (enabled[d.mirrorOf].mirrorOf && enabled[d.mirrorOf].mirrorOf !== "none")))
-      add("invalid-mirror", label + " has an unavailable or chained mirror source.")
+      add("invalid-mirror", tr(i18n, "studio.health.invalid_mirror", "Display %1 has an unavailable or chained mirror source.", [displayNum]))
   })
-  var validation = topology.validateTopologyPayload(topology.buildTopologyPayload(group, {}))
-  if (!validation.valid && /overlap/.test(validation.reason))
-    add("overlap", "Independent display areas overlap. A side-by-side repair can separate them.")
+  var validation = topology.validateTopologyPayload(topology.buildTopologyPayload(group, {}), i18n)
+  if (!validation.valid && (validation.code === "overlap" || /overlap/.test(validation.reason)))
+    add("overlap", tr(i18n, "studio.health.overlap", "Independent display areas overlap. A side-by-side repair can separate them."))
   if (Object.keys(workspaces || {}).some(function(key) { return !enabled[workspaces[key]] }))
-    add("workspace-unavailable", "A workspace targets an unavailable display. Repair remaps it to the anchor.")
+    add("workspace-unavailable", tr(i18n, "studio.health.workspace_unavailable", "A workspace targets an unavailable display. Repair remaps it to the anchor."))
   var fixable = issues.some(function(i) {
     return ['disabled','mode-unavailable','invalid-scale','invalid-mirror','overlap','workspace-unavailable'].indexOf(i.code) >= 0
   })
-  return {issues:issues, repairable:!transitioning && fixable && recommendedSetup(group,'extend',topology).valid,
+  return {issues:issues, repairable:!transitioning && fixable && recommendedSetup(group,'extend',topology,i18n).valid,
     summary:issues.length ? issues.map(function(i) { return i.message }).join("\n")
-      : "No issues detected in the current snapshot. This is not a cable, bandwidth or GPU stress test."}
+      : tr(i18n, "studio.health.ok", "No issues detected in the current snapshot. This is not a cable, bandwidth or GPU stress test.")}
 }
 
 // Strict allowlist, not redaction of a raw dump. Never include names, EDID,
@@ -78,13 +98,13 @@ function sanitizedReport(displays, match, workspaces, transitioning, topology) {
     })}, null, 2)
 }
 
-function recommendedSetup(displays, kind, topology) {
+function recommendedSetup(displays, kind, topology, i18n) {
   var group = Array.isArray(displays) ? displays : []
-  var fail = {valid:false, reason:"Every connected display must advertise a usable mode."}
+  var fail = {valid:false, reason:tr(i18n, "studio.recommend.no_usable_mode", "Every connected display must advertise a usable mode.")}
   if (!group.length || (kind !== "extend" && kind !== "mirror")) return fail
   var common = kind === "mirror" ? conservativeMode(topology.commonAdvertisedModes(group)) : null
   if (kind === "mirror" && !common)
-    return {valid:false, reason:"Mirror recommendation needs a mode advertised by every display. Arrange manually instead."}
+    return {valid:false, reason:tr(i18n, "studio.recommend.mirror_no_common_mode", "Mirror recommendation needs a mode advertised by every display. Arrange manually instead.")}
   var cursor = 0
   var proposed = []
   for (var i=0; i<group.length; i++) {
@@ -102,9 +122,10 @@ function recommendedSetup(displays, kind, topology) {
     if (kind === "extend") cursor += topology.logicalSize(mode.width,mode.height,scale,transform).width
     proposed.push(record)
   }
-  var validation = topology.validateTopologyPayload(proposed)
+  var validation = topology.validateTopologyPayload(proposed, i18n)
   return {valid:validation.valid, reason:validation.reason, proposed:proposed,
     previous:topology.buildTopologyPayload(group, {}), anchor:group[0].name,
-    summary:kind === "extend" ? "Enable all displays side by side using advertised resolutions and refresh nearest 60 Hz. Retain valid scale and rotation."
-      : "Mirror all displays using a common advertised mode, scale 1 and landscape. Images may stretch on different aspect ratios."}
+    summary:kind === "extend"
+      ? tr(i18n, "studio.recommend.extend_summary", "Enable all displays side by side using advertised resolutions and refresh nearest 60 Hz. Retain valid scale and rotation.")
+      : tr(i18n, "studio.recommend.mirror_summary", "Mirror all displays using a common advertised mode, scale 1 and landscape. Images may stretch on different aspect ratios.")}
 }

@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "I18n.js" as PluginI18n
 import qs.Ui
 
 Item {
@@ -15,10 +16,17 @@ Item {
   required property color foreground
   required property color urgent
   required property string fontFamily
+  required property var strings
   property bool open: false
 
   signal keepRequested(string profileChoice, string profileId)
   signal revertRequested()
+
+  function fmtNum(value, decimals) {
+    return root.strings && typeof root.strings.formatNumber === "function"
+      ? root.strings.formatNumber(value, decimals)
+      : PluginI18n.defaultFormatNumber(value, decimals)
+  }
 
   readonly property string policyKind: String((keepPolicy || {}).kind || "keep")
   readonly property string policyProfileId: String((keepPolicy || {}).profileId || "")
@@ -82,7 +90,8 @@ Item {
 
         Text {
           width: parent.width
-          text: "Keep these display settings?"
+          text: root.strings.t("confirm.title", "Keep these display settings?")
+          textFormat: Text.PlainText
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.title
@@ -92,7 +101,12 @@ Item {
 
         Text {
           width: parent.width
-          text: "Reverting automatically in " + root.remainingSeconds + " seconds."
+          text: root.strings.tn(
+            "confirm.countdown",
+            root.remainingSeconds,
+            "Reverting automatically in %1 seconds."
+          ).arg(fmtNum(root.remainingSeconds))
+          textFormat: Text.PlainText
           color: Qt.darker(root.foreground, 1.35)
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -104,6 +118,7 @@ Item {
           width: parent.width
           visible: root.policyKind !== "keep" && root.policyMessage !== ""
           text: root.policyMessage
+          textFormat: Text.PlainText
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -119,7 +134,9 @@ Item {
 
           Button {
             width: parent.cellWidth
-            text: root.busy ? "Working…" : "Revert"
+            text: root.busy
+              ? root.strings.t("confirm.working", "Working…")
+              : root.strings.t("confirm.revert", "Revert")
             focusable: true
             bordered: true
             enabled: !root.busy
@@ -130,7 +147,10 @@ Item {
 
           Button {
             width: parent.cellWidth
-            text: root.busy ? "Working…" : "Keep (" + root.remainingSeconds + ")"
+            text: root.busy
+              ? root.strings.t("confirm.working", "Working…")
+              : root.strings.t("confirm.keep_countdown", "Keep (%1)")
+                  .arg(fmtNum(root.remainingSeconds))
             focusable: true
             bordered: true
             selected: true
@@ -150,7 +170,9 @@ Item {
 
           Button {
             width: parent.cellWidth
-            text: root.busy ? "Working…" : "Update profile"
+            text: root.busy
+              ? root.strings.t("confirm.working", "Working…")
+              : root.strings.t("confirm.update_profile", "Update profile")
             focusable: true
             bordered: true
             selected: true
@@ -163,7 +185,9 @@ Item {
 
           Button {
             width: parent.cellWidth
-            text: root.busy ? "Working…" : "Save as new"
+            text: root.busy
+              ? root.strings.t("confirm.working", "Working…")
+              : root.strings.t("confirm.save_new", "Save as new")
             focusable: true
             bordered: true
             enabled: !root.busy && root.policyProfileId !== ""
@@ -176,7 +200,9 @@ Item {
         Button {
           width: parent.width
           visible: root.policyKind !== "keep" && root.policyKind !== "keep-uncertain"
-          text: root.busy ? "Working…" : "Revert"
+          text: root.busy
+            ? root.strings.t("confirm.working", "Working…")
+            : root.strings.t("confirm.revert", "Revert")
           focusable: true
           bordered: true
           enabled: !root.busy
