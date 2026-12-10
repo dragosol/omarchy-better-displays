@@ -13,6 +13,7 @@ PanelWindow {
   required property color foreground
   required property color urgent
   required property string fontFamily
+  required property var strings
   property alias canvasItem: arrangementCanvas
 
   signal closeRequested()
@@ -104,7 +105,8 @@ PanelWindow {
           spacing: Style.space(2)
 
           Text {
-            text: "Arrange Displays"
+            text: overlay.strings.t("arrange.title", "Arrange Displays")
+            textFormat: Text.PlainText
             color: overlay.foreground
             font.family: overlay.fontFamily
             font.pixelSize: Style.font.title
@@ -112,7 +114,12 @@ PanelWindow {
           }
 
           Text {
-            text: controller.enabledDisplayCount + " displays · Drag each one to match your desk"
+            text: overlay.strings.tn(
+              "arrange.subtitle",
+              controller.enabledDisplayCount,
+              "%1 displays · Drag each one to match your desk"
+            ).arg(Commons.I18n.formatNumber(controller.enabledDisplayCount))
+            textFormat: Text.PlainText
             color: Qt.darker(overlay.foreground, 1.35)
             font.family: overlay.fontFamily
             font.pixelSize: Style.font.caption
@@ -122,7 +129,7 @@ PanelWindow {
         Button {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          text: "Done"
+          text: overlay.strings.t("arrange.done", "Done")
           foreground: overlay.foreground
           fontFamily: overlay.fontFamily
           fontSize: Style.font.caption
@@ -144,7 +151,8 @@ PanelWindow {
           spacing: Style.space(2)
 
           Text {
-            text: "Workspaces"
+            text: overlay.strings.t("arrange.workspaces", "Workspaces")
+            textFormat: Text.PlainText
             color: overlay.foreground
             font.family: overlay.fontFamily
             font.pixelSize: Style.font.bodySmall
@@ -153,8 +161,9 @@ PanelWindow {
 
           Text {
             text: controller.selectedDisplay
-              ? "Assign to " + controller.selectedDisplay.label
-              : "Select a display"
+              ? overlay.strings.t("arrange.assign_to", "Assign to %1")
+                  .arg(controller.selectedDisplay.label)
+              : overlay.strings.t("arrange.select_display", "Select a display")
             textFormat: Text.PlainText
             color: Qt.darker(overlay.foreground, 1.35)
             font.family: overlay.fontFamily
@@ -175,9 +184,12 @@ PanelWindow {
 
               width: Style.space(38)
               text: modelData === 10 ? "0" : String(modelData)
-              tooltipText: "Toggle workspace "
-                + (modelData === 10 ? "10 (0 key)" : modelData)
-                + " for the selected display"
+              tooltipText: modelData === 10
+                ? overlay.strings.t("arrange.workspace_tooltip_ten",
+                                    "Toggle workspace 10 (0 key) for the selected display")
+                : overlay.strings.t("arrange.workspace_tooltip",
+                                    "Toggle workspace %1 for the selected display")
+                    .arg(Commons.I18n.formatNumber(modelData))
               selected: controller.workspaceOwner(modelData)
                 === controller.selectedMonitorName
               enabled: controller.selectedDisplay && !controller.layoutApplying
@@ -221,6 +233,7 @@ PanelWindow {
             tileIndex: index
             foreground: overlay.foreground
             fontFamily: overlay.fontFamily
+            strings: overlay.strings
             workspaceNumbers: controller.workspacesForMonitor(modelData.name)
             selected: modelData.name === controller.selectedMonitorName
             hasCursor: controller.cursorActive
@@ -260,13 +273,19 @@ PanelWindow {
           anchors.verticalCenter: parent.verticalCenter
           text: {
             if (controller.layoutConfirmationPending)
-              return "Keep these display settings? Reverting in "
-                + controller.layoutConfirmationSeconds + " seconds."
+              return overlay.strings.tn(
+                "arrange.footer_confirm",
+                controller.layoutConfirmationSeconds,
+                "Keep these display settings? Reverting in %1 seconds."
+              ).arg(Commons.I18n.formatNumber(controller.layoutConfirmationSeconds))
             if (controller.layoutError !== "") return controller.layoutError
             return controller.layoutDirty
-              ? "Display or workspace changes are ready — click Apply."
-              : "Tab selects · 0–9 assigns workspaces · Arrow keys nudge · Drag to adjust"
+              ? overlay.strings.t("arrange.footer_dirty",
+                                  "Display or workspace changes are ready — click Apply.")
+              : overlay.strings.t("arrange.footer_hint",
+                                  "Tab selects · 0–9 assigns workspaces · Arrow keys nudge · Drag to adjust")
           }
+          textFormat: Text.PlainText
           color: controller.layoutError !== "" ? overlay.urgent : overlay.foreground
           font.family: overlay.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -282,8 +301,10 @@ PanelWindow {
           Button {
             width: Style.space(110)
             text: controller.layoutConfirmationPending
-              ? (controller.layoutProcessAction === "revert" ? "Reverting…" : "Revert")
-              : "Reset"
+              ? (controller.layoutProcessAction === "revert"
+                 ? overlay.strings.t("arrange.reverting", "Reverting…")
+                 : overlay.strings.t("arrange.revert", "Revert"))
+              : overlay.strings.t("arrange.reset", "Reset")
             enabled: !controller.layoutApplying
               && (controller.layoutConfirmationPending || controller.layoutDirty)
             foreground: overlay.foreground
@@ -297,8 +318,12 @@ PanelWindow {
             width: Style.space(110)
             text: controller.layoutConfirmationPending
               ? (controller.layoutProcessAction === "keep"
-                 ? "Keeping…" : "Keep (" + controller.layoutConfirmationSeconds + ")")
-              : (controller.layoutApplying ? "Applying…" : "Apply")
+                 ? overlay.strings.t("arrange.keeping", "Keeping…")
+                 : overlay.strings.t("arrange.keep_countdown", "Keep (%1)")
+                     .arg(Commons.I18n.formatNumber(controller.layoutConfirmationSeconds)))
+              : (controller.layoutApplying
+                 ? overlay.strings.t("arrange.applying", "Applying…")
+                 : overlay.strings.t("arrange.apply", "Apply"))
             enabled: !controller.layoutApplying
               && (controller.layoutConfirmationPending || controller.layoutDirty)
             foreground: overlay.foreground

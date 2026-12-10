@@ -10,6 +10,7 @@ BorderSurface {
   required property int tileIndex
   required property color foreground
   required property string fontFamily
+  property var strings: null
   property bool selected: false
   property bool hasCursor: false
   property bool editing: false
@@ -66,10 +67,13 @@ BorderSurface {
     Text {
       width: parent.width
       text: (tile.display.mirrorOf && tile.display.mirrorOf !== "none"
-             ? "󰍺 Mirror of " + tile.display.mirrorOf + " · "
+             ? "󰍺 " + (tile.strings
+                 ? tile.strings.t("tile.mirror_of", "Mirror of %1")
+                 : "Mirror of %1").arg(tile.display.mirrorOf) + " · "
              : tile.display.name + " · ")
         + (tile.display.modeLabel
-           || Math.round(tile.display.logicalWidth) + " × " + Math.round(tile.display.logicalHeight))
+           || Commons.I18n.formatNumber(Math.round(tile.display.logicalWidth))
+              + " × " + Commons.I18n.formatNumber(Math.round(tile.display.logicalHeight)))
       textFormat: Text.PlainText
       color: tile.display.mirrorOf && tile.display.mirrorOf !== "none"
         ? Commons.Color.accent
@@ -100,6 +104,7 @@ BorderSurface {
           Text {
             anchors.centerIn: parent
             text: modelData === 10 ? "0" : String(modelData)
+            textFormat: Text.PlainText
             color: tile.foreground
             font.family: tile.fontFamily
             font.pixelSize: Style.font.caption
@@ -118,7 +123,8 @@ BorderSurface {
 
         Text {
           anchors.centerIn: parent
-          text: "+" + tile.hiddenWorkspaceCount
+          text: "+" + Commons.I18n.formatNumber(tile.hiddenWorkspaceCount)
+          textFormat: Text.PlainText
           color: tile.foreground
           font.family: tile.fontFamily
           font.pixelSize: Style.font.caption

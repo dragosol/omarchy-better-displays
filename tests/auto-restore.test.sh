@@ -191,4 +191,15 @@ lock_result=$?
 set -e
 test "$lock_result" = 124
 
+# Localized notifications follow the selected Omarchy language file.
+mkdir -p "$XDG_CONFIG_HOME/omarchy"
+printf 'tr\n' > "$XDG_CONFIG_HOME/omarchy/language"
+rm -f "$XDG_RUNTIME_DIR/omarchy-displays/auto-generation"
+: > "$NOTIFY_LOG"
+bash "$script" auto-restore "$(generation)" allow
+test "$(live_x)" = 0
+tr_title=$(jq -r '."notify.restoredTitle"' "$(dirname "$script")/i18n/tr.json")
+grep -Fx "$tr_title" "$NOTIFY_LOG"
+rm -f "$XDG_CONFIG_HOME/omarchy/language"
+
 echo 'auto restore tests passed'

@@ -6,6 +6,9 @@ All notable user-visible changes to Better Displays Pro will be documented here.
 
 ### Added
 
+- Localization support via Omarchy's `Commons.Translations` (`i18n/en.json`),
+  following the desktop language live without restarting the shell.
+- Turkish (`tr`) translation (`i18n/tr.json`).
 - Finer text size stops: 13, 15 and 18 px join the slider, for in-between
   sizes on 27" 1440p and similar screens.
 - A 1.33 scale preset (1920x1080 logical on a 1440p screen).

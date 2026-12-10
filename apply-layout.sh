@@ -34,6 +34,34 @@ take_lock() {
 source "$script_dir/monitor-snapshot-lib.sh"
 source "$script_dir/profile-store-lib.sh"
 
+plugin_t() {
+  local key="$1" fallback="$2" arg1="${3-}"
+  local lang_file="${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}"
+  local lang="en" base="" val="" f=""
+  if [[ -r $lang_file ]]; then
+    IFS= read -r lang <"$lang_file" || true
+    lang="${lang#"${lang%%[![:space:]]*}"}"
+    lang="${lang%"${lang##*[![:space:]]}"}"
+    [[ $lang =~ ^[a-z]{2,3}(-[A-Za-z]{2})?$ ]] || lang="en"
+  fi
+  base="${lang%%-*}"
+  for f in "$script_dir/i18n/$lang.json" "$script_dir/i18n/$base.json" "$script_dir/i18n/en.json"; do
+    [[ -r $f ]] || continue
+    val=$(jq -r --arg k "$key" '.[$k] | select(type == "string" and length > 0)' "$f" 2>/dev/null) || val=""
+    [[ -n $val ]] && break
+  done
+  [[ -n $val ]] || val="$fallback"
+  if [[ $# -ge 3 ]]; then
+    local out=""
+    while [[ $val == *"%1"* ]]; do
+      out+="${val%%"%1"*}$arg1"
+      val="${val#*"%1"}"
+    done
+    val="$out$val"
+  fi
+  printf '%s' "$val"
+}
+
 validate_id() {
   [[ ${1:-} =~ ^[A-Za-z0-9._-]+$ ]]
 }
@@ -466,7 +494,7 @@ persist_state() {
         | . + {profiles: $profiles, activeProfileId: $id}' <<<"$store")
   else
     profile_id="layout-$(date +%s%N)"
-    [[ -n ${profile_name:-} ]] || profile_name="Current displays"
+    [[ -n ${profile_name:-} ]] || profile_name=$(plugin_t "profile.defaultName" "Current displays")
     store=$(jq -c --arg id "$profile_id" --argjson monitors "$payload" \
       --argjson workspaces "$workspaces" --argjson names "$names" \
       --argjson identities "$identities" --arg name "$profile_name" --arg anchor "$anchor" \
@@ -716,7 +744,7 @@ auto_restore_layout() {
   local expected="$1" permission="$2"
   local snapshot generation store plan source monitors workspaces anchor previous
   local id undo_dir fresh confirmed before_active after_active created_profile title body
-  local now last_attempt
+  local now last_attempt default_profile_name profile_label remembered_list
   snapshot=$(monitor_snapshot) || return 2
   generation=$(jq -r .hardwareGeneration <<<"$snapshot")
   [[ $generation == "$expected" ]] || return 0
@@ -801,13 +829,16 @@ auto_restore_layout() {
   [[ $source != exact ]] || sync_hyprland_rules "$(jq -c .payload <<<"$confirmed")" "$workspaces"
 
   [[ ${AUTO_RESTORE_QUIET:-0} == 1 && $source == exact ]] && return 0
+  default_profile_name=$(plugin_t "profile.defaultName" "Current displays")
   case $source in
-    exact) title="Displays restored"
-           body="Your saved layout \"$(jq -r '.profileName // "Current displays"' <<<"$plan")\" is back. Click to undo." ;;
-    moved) title="Displays restored"
-           body="Your monitors moved ports; their saved layout followed them. Click to undo." ;;
-    *)     title="Displays remembered"
-           body="Applied the last settings for $(jq -r '.remembered | join(", ")' <<<"$plan"). Click to undo." ;;
+    exact) title=$(plugin_t "notify.restoredTitle" "Displays restored")
+           profile_label=$(jq -r --arg def "$default_profile_name" '.profileName // $def' <<<"$plan")
+           body=$(plugin_t "notify.restoredExactBody" 'Your saved layout "%1" is back. Click to undo.' "$profile_label") ;;
+    moved) title=$(plugin_t "notify.restoredTitle" "Displays restored")
+           body=$(plugin_t "notify.restoredMovedBody" "Your monitors moved ports; their saved layout followed them. Click to undo.") ;;
+    *)     title=$(plugin_t "notify.rememberedTitle" "Displays remembered")
+           remembered_list=$(jq -r '.remembered | join(", ")' <<<"$plan")
+           body=$(plugin_t "notify.rememberedBody" "Applied the last settings for %1. Click to undo." "$remembered_list") ;;
   esac
   omarchy notification send -u low -t 8000 "$title" "$body" \
     --exec bash "$script_path" restore-undo "$id" >/dev/null 2>&1 || true

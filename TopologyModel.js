@@ -1,6 +1,39 @@
 // Staged topology operations: enable/disable, validation, and payload
 // construction for full-topology transactions. Pure functions, node-testable.
 
+function formatArgs(template, args) {
+  var text = String(template === undefined || template === null ? "" : template)
+  if (!args || !args.length) return text
+  return text.replace(/%([1-9]\d*)/g, function(match, indexText) {
+    var index = Number(indexText) - 1
+    return index >= 0 && index < args.length && args[index] !== undefined
+      ? String(args[index])
+      : match
+  })
+}
+
+function tr(i18n, key, fallback, args) {
+  var raw = i18n && typeof i18n.t === "function"
+    ? i18n.t(key, fallback)
+    : (fallback !== undefined ? fallback : key)
+  return formatArgs(raw, args)
+}
+
+function trn(i18n, key, count, fallback, args) {
+  var raw = i18n && typeof i18n.tn === "function"
+    ? i18n.tn(key, count, fallback)
+    : (fallback !== undefined ? fallback : key)
+  return formatArgs(raw, args)
+}
+
+function fmtNum(i18n, value, decimals) {
+  if (i18n && typeof i18n.formatNumber === "function")
+    return i18n.formatNumber(value, decimals)
+  var number = Number(value)
+  if (!isFinite(number)) return String(value)
+  return decimals !== undefined ? number.toFixed(decimals) : String(number)
+}
+
 function cleanTransform(transform) {
   var value = Number(transform)
   if (!isFinite(value) || Math.floor(value) !== value || value < 0 || value > 7) return 0
@@ -98,25 +131,26 @@ function buildTopologyPayload(displays, stagedSettings) {
 
 // A topology is applicable when it keeps at least one usable display, every
 // enabled display has a positive mode, and enabled logical areas never overlap.
-function validateTopologyPayload(payload) {
+function validateTopologyPayload(payload, i18n) {
   if (!Array.isArray(payload) || payload.length === 0)
-    return { valid: false, reason: "no displays in topology" }
+    return { valid: false, code: "no-displays", reason: tr(i18n, "topology.validate.no_displays", "no displays in topology") }
 
   var enabled = payload.filter(function(record) { return record.enabled !== false })
   if (enabled.length === 0)
-    return { valid: false, reason: "at least one display must stay active" }
+    return { valid: false, code: "no-active-display", reason: tr(i18n, "topology.validate.keep_one_active", "at least one display must stay active") }
 
   var seen = {}
   for (var i = 0; i < payload.length; i++) {
     var name = String(payload[i].name || "")
-    if (seen[name]) return { valid: false, reason: "duplicate display " + name }
+    if (seen[name])
+      return { valid: false, code: "duplicate-display", reason: tr(i18n, "topology.validate.duplicate_display", "duplicate display %1", [name]) }
     seen[name] = true
   }
 
   for (var j = 0; j < enabled.length; j++) {
     var record = enabled[j]
     if (!(record.width > 0 && record.height > 0 && record.scale > 0))
-      return { valid: false, reason: name + " has no usable mode" }
+      return { valid: false, code: "no-usable-mode", reason: tr(i18n, "topology.validate.no_usable_mode", "%1 has no usable mode", [String(record.name || "")]) }
   }
 
   for (var a = 0; a < enabled.length; a++) {
@@ -133,11 +167,11 @@ function validateTopologyPayload(payload) {
         || right.mirrorOf === left.name
         || (left.mirrorOf && left.mirrorOf === right.mirrorOf)
       if (overlaps && !mirroredTogether)
-        return { valid: false, reason: left.name + " and " + right.name + " would overlap" }
+        return { valid: false, code: "overlap", reason: tr(i18n, "topology.validate.overlap", "%1 and %2 would overlap", [left.name, right.name]) }
     }
   }
 
-  return { valid: true, reason: "" }
+  return { valid: true, code: "", reason: "" }
 }
 
 function withStagedSetting(stagedSettings, name, changes) {
@@ -179,7 +213,7 @@ function placeEnabledDisplayBeside(displays, stagedSettings, name) {
 // Stage an enable/disable change for one display and build the preview
 // transaction payloads. Disabling keeps the display's last known settings in
 // its record; re-enabling restores them unchanged.
-function prepareTogglePreview(displays, stagedSettings, name) {
+function prepareTogglePreview(displays, stagedSettings, name, i18n) {
   var target = displayByName(displays, name)
   if (!target) return { changed: false }
 
@@ -190,17 +224,17 @@ function prepareTogglePreview(displays, stagedSettings, name) {
   var nextSettings = withStagedSetting(stagedSettings, name, { enabled: enable })
   var proposed = buildTopologyPayload(displays, nextSettings)
   var previous = buildTopologyPayload(displays, stagedSettings)
-  var validation = validateTopologyPayload(proposed)
+  var validation = validateTopologyPayload(proposed, i18n)
 
   // Disabled outputs are commonly enumerated at 0,0, which can collide with
   // the active layout even when their last usable geometry is otherwise
   // intact. Preserve a remembered position when it is valid; only when the
   // enable proposal overlaps, place the returning output to the right of the
   // active desktop and validate again.
-  if (enable && !validation.valid && /would overlap/.test(validation.reason)) {
+  if (enable && !validation.valid && (validation.code === "overlap" || /overlap/.test(validation.reason))) {
     nextSettings = placeEnabledDisplayBeside(displays, nextSettings, name)
     proposed = buildTopologyPayload(displays, nextSettings)
-    validation = validateTopologyPayload(proposed)
+    validation = validateTopologyPayload(proposed, i18n)
   }
 
   return {
@@ -342,9 +376,9 @@ function arrangeEnabledHorizontally(payload) {
   })
 }
 
-function preparePresetPreview(displays, stagedSettings, preset, savedVariant) {
+function preparePresetPreview(displays, stagedSettings, preset, savedVariant, i18n) {
   if (!presetAvailable(displays, preset))
-    return { changed: false, valid: false, reason: "required displays are unavailable" }
+    return { changed: false, valid: false, reason: tr(i18n, "topology.preset.required_unavailable", "required displays are unavailable") }
 
   var previous = buildTopologyPayload(displays, stagedSettings)
   if (compatibleVariant(displays, preset, savedVariant)) {
@@ -376,7 +410,7 @@ function preparePresetPreview(displays, stagedSettings, preset, savedVariant) {
     })
   })
   var proposed = arrangeEnabledHorizontally(buildTopologyPayload(displays, nextSettings))
-  var validation = validateTopologyPayload(proposed)
+  var validation = validateTopologyPayload(proposed, i18n)
   return {
     changed: true,
     valid: validation.valid,
@@ -463,7 +497,7 @@ function compatiblePhysicalAspects(displays) {
   })
 }
 
-function prepareDuplicatePreview(displays, stagedSettings, requestedSource) {
+function prepareDuplicatePreview(displays, stagedSettings, requestedSource, i18n) {
   var group = (Array.isArray(displays) ? displays : []).filter(function(display) {
     return display && display.name
   })
@@ -472,8 +506,8 @@ function prepareDuplicatePreview(displays, stagedSettings, requestedSource) {
     return {
       changed: false,
       valid: false,
-      reason: "Duplicate needs at least two displays",
-      summary: "Duplicate unavailable: needs at least two displays."
+      reason: tr(i18n, "topology.duplicate.need_two_displays_reason", "Duplicate needs at least two displays"),
+      summary: tr(i18n, "topology.duplicate.need_two_displays_summary", "Duplicate unavailable: needs at least two displays.")
     }
   }
 
@@ -505,8 +539,8 @@ function prepareDuplicatePreview(displays, stagedSettings, requestedSource) {
       return {
         changed: false,
         valid: false,
-        reason: "Duplicate needs each display's current mode to be advertised",
-        summary: "Duplicate unavailable: a current display mode is no longer advertised."
+        reason: tr(i18n, "topology.duplicate.current_mode_unavailable_reason", "Duplicate needs each display's current mode to be advertised"),
+        summary: tr(i18n, "topology.duplicate.current_mode_unavailable_summary", "Duplicate unavailable: a current display mode is no longer advertised.")
       }
     }
 
@@ -521,17 +555,16 @@ function prepareDuplicatePreview(displays, stagedSettings, requestedSource) {
       if (display.name !== source.name) record.mirrorOf = String(source.name)
       return record
     })
-    var nativeValidation = validateTopologyPayload(nativeProposed)
+    var nativeValidation = validateTopologyPayload(nativeProposed, i18n)
     return {
       changed: true,
       valid: nativeValidation.valid,
       reason: nativeValidation.reason,
       source: String(source.name),
       mode: null,
-      summary: "Duplicate uses native display modes"
-        + (!aspectMatch
-          ? "; aspect ratios differ, so the mirrored image may stretch or crop."
-          : "."),
+      summary: !aspectMatch
+        ? tr(i18n, "topology.duplicate.native_modes_stretch", "Duplicate uses native display modes; aspect ratios differ, so the mirrored image may stretch or crop.")
+        : tr(i18n, "topology.duplicate.native_modes", "Duplicate uses native display modes."),
       proposed: nativeProposed,
       previous: previous
     }
@@ -554,12 +587,18 @@ function prepareDuplicatePreview(displays, stagedSettings, requestedSource) {
     return record
   })
 
-  var summary = "Duplicate uses " + mode.width + " × " + mode.height + " @ "
-    + Math.round(mode.refreshRate * 100) / 100 + " Hz"
-    + (compromises ? "; " + compromises + " display mode"
-      + (compromises === 1 ? " changes." : "s change.") : ".")
+  var w = fmtNum(i18n, mode.width)
+  var h = fmtNum(i18n, mode.height)
+  var hz = fmtNum(i18n, Math.round(mode.refreshRate * 100) / 100)
+  var summary = compromises
+    ? trn(i18n, "topology.duplicate.common_mode_changes", compromises,
+        compromises === 1
+          ? "Duplicate uses %1 × %2 @ %3 Hz; %4 display mode changes."
+          : "Duplicate uses %1 × %2 @ %3 Hz; %4 display modes change.",
+        [w, h, hz, fmtNum(i18n, compromises)])
+    : tr(i18n, "topology.duplicate.common_mode", "Duplicate uses %1 × %2 @ %3 Hz.", [w, h, hz])
 
-  var validation = validateTopologyPayload(proposed)
+  var validation = validateTopologyPayload(proposed, i18n)
   return {
     changed: true,
     valid: validation.valid,
@@ -586,48 +625,51 @@ function isDuplicateTopology(payload) {
   })
 }
 
-function transportLabel(transport) {
-  var labels = {
-    internal: "Built-in",
-    displayport: "DisplayPort",
-    hdmi: "HDMI",
-    vga: "VGA",
-    unknown: "Unknown transport"
-  }
-  return labels[String(transport || "unknown")] || labels.unknown
+function transportLabel(transport, i18n) {
+  var key = String(transport || "unknown")
+  if (key === "internal") return tr(i18n, "topology.transport.internal", "Built-in")
+  if (key === "displayport") return "DisplayPort"
+  if (key === "hdmi") return "HDMI"
+  if (key === "vga") return "VGA"
+  return tr(i18n, "topology.transport.unknown", "Unknown transport")
 }
 
-function constraintReason(reason) {
+function constraintReason(reason, i18n) {
   var item = reason || {}
-  var output = String(item.output || "This display")
+  var output = String(item.output || tr(i18n, "topology.constraint.default_output", "This display"))
   var detail = String(item.detail || "")
   if (item.code === "missing-output" || item.code === "output-lost")
-    return output + " disconnected. Refresh the display list and try again."
+    return tr(i18n, "topology.constraint.output_lost", "%1 disconnected. Refresh the display list and try again.", [output])
   if (item.code === "output-disabled")
-    return output + " was disabled by the compositor. Refresh, then choose an available topology."
+    return tr(i18n, "topology.constraint.output_disabled", "%1 was disabled by the compositor. Refresh, then choose an available topology.", [output])
   if (item.code === "mode-unavailable")
-    return output + " no longer offers the requested advertised mode. Refresh or choose another resolution and refresh rate."
+    return tr(i18n, "topology.constraint.mode_unavailable", "%1 no longer offers the requested advertised mode. Refresh or choose another resolution and refresh rate.", [output])
   if (item.code === "mode-adjusted")
-    return "The compositor used a different mode on " + output + ". The confirmed result was saved."
+    return tr(i18n, "topology.constraint.mode_adjusted", "The compositor used a different mode on %1. The confirmed result was saved.", [output])
   if (item.code === "position-adjusted")
-    return "The compositor adjusted the position of " + output + ". The confirmed position was saved."
+    return tr(i18n, "topology.constraint.position_adjusted", "The compositor adjusted the position of %1. The confirmed position was saved.", [output])
   if (item.code === "scale-adjusted")
-    return "The compositor adjusted the scale on " + output + ". The confirmed scale was saved."
+    return tr(i18n, "topology.constraint.scale_adjusted", "The compositor adjusted the scale on %1. The confirmed scale was saved.", [output])
   if (item.code === "mirror-adjusted")
-    return "The compositor adjusted mirroring on " + output + ". The confirmed grouping was saved."
-  if (item.code === "resource-conflict")
-    return "The display hardware reported a resource limit" + (detail ? ": " + detail : ".")
-  if (item.code === "compositor-rejected")
-    return "The compositor rejected this combination. Try a lower resolution or refresh rate; the system detail was: "
-      + (detail || "no detail was provided")
+    return tr(i18n, "topology.constraint.mirror_adjusted", "The compositor adjusted mirroring on %1. The confirmed grouping was saved.", [output])
+  if (item.code === "resource-conflict") {
+    return detail
+      ? tr(i18n, "topology.constraint.resource_conflict_detail", "The display hardware reported a resource limit: %1", [detail])
+      : tr(i18n, "topology.constraint.resource_conflict", "The display hardware reported a resource limit.")
+  }
+  if (item.code === "compositor-rejected") {
+    return tr(i18n, "topology.constraint.compositor_rejected",
+      "The compositor rejected this combination. Try a lower resolution or refresh rate; the system detail was: %1",
+      [detail || tr(i18n, "topology.constraint.no_detail", "no detail was provided")])
+  }
   if (item.code === "identity-weak")
-    return "This display has no stable serial identity. Use Identify before assigning its profile."
+    return tr(i18n, "topology.constraint.identity_weak", "This display has no stable serial identity. Use Identify before assigning its profile.")
   if (item.code === "identity-ambiguous")
-    return "Multiple identical displays cannot be mapped safely. Use Identify and confirm each connector."
-  return detail || "The compositor rejected this display configuration. Refresh and try a supported mode."
+    return tr(i18n, "topology.constraint.identity_ambiguous", "Multiple identical displays cannot be mapped safely. Use Identify and confirm each connector.")
+  return detail || tr(i18n, "topology.constraint.fallback", "The compositor rejected this display configuration. Refresh and try a supported mode.")
 }
 
-function explainBackendReport(raw) {
+function explainBackendReport(raw, i18n) {
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim()
@@ -635,7 +677,7 @@ function explainBackendReport(raw) {
     try {
       var reasons = JSON.parse(line)
       if (Array.isArray(reasons) && reasons.length)
-        return reasons.map(constraintReason).join(" ")
+        return reasons.map(function(reason) { return constraintReason(reason, i18n) }).join(" ")
     } catch (error) {}
   }
   return String(raw || "").trim()

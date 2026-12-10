@@ -37,6 +37,7 @@ bash tests/hyprland-rules.test.sh
 node tests/display-events.test.js
 node tests/profile-matching.test.js
 node tests/confirmation-policy.test.js
+node tests/i18n-models.test.js
 node tests/untrusted-display-text.test.js
 bash tests/locale.test.sh
 bash tests/release-package.test.sh
