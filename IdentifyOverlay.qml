@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import qs.Commons as Commons
 import "Model.js" as Model
 import "I18n.js" as PluginI18n
 
@@ -15,11 +14,15 @@ Item {
   property var jsI18n: null
   property bool open: false
 
-  readonly property var resolvedJsI18n: {
-    var _lang = root.strings.language
-    var _map = root.strings.strings
-    var _loc = Commons.I18n.formatLocale
-    return root.jsI18n || PluginI18n.createTranslator(root.strings, Commons.I18n.formatNumber)
+  readonly property var effectiveJsI18n: {
+    var _lang = root.strings ? root.strings.language : "en"
+    var _map = root.strings ? root.strings.strings : ({})
+    var _loc = root.strings ? root.strings.formatLocale : "en-US"
+    var strings = root.strings
+    return root.jsI18n || PluginI18n.createTranslator(strings,
+      strings && typeof strings.formatNumber === "function"
+        ? function(v, d) { return strings.formatNumber(v, d) }
+        : PluginI18n.defaultFormatNumber)
   }
 
   function entryFor(name) {
@@ -72,7 +75,7 @@ Item {
             width: Math.max(1, identifyWindow.width - 48)
             anchors.horizontalCenter: parent.horizontalCenter
             text: identifyWindow.entry
-              ? Model.displayLabel(root.displayFor(identifyWindow.entry.name), root.resolvedJsI18n)
+              ? Model.displayLabel(root.displayFor(identifyWindow.entry.name), root.effectiveJsI18n)
               : ""
             textFormat: Text.PlainText
             color: "white"

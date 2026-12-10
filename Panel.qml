@@ -20,7 +20,7 @@ Panel {
   ipcTarget: "omarchy.monitor"
   manageIpc: false
 
-  Commons.Translations {
+  PluginTranslations {
     id: strings
     directory: Qt.resolvedUrl("i18n")
   }
@@ -28,8 +28,8 @@ Panel {
   readonly property var jsI18n: {
     var _l = strings.language
     var _s = strings.strings
-    var _f = Commons.I18n.formatLocale
-    return PluginI18n.createTranslator(strings, Commons.I18n.formatNumber)
+    var _f = strings.formatLocale
+    return PluginI18n.createTranslator(strings, function(v, d) { return strings.formatNumber(v, d) })
   }
   onJsI18nChanged: Qt.callLater(root.refitDisplayLayout)
 
@@ -262,13 +262,13 @@ Panel {
                                     selectedDisplayPreview.height)
     : ""
   readonly property var rotationOptions: [
-    { value: "0", label: strings.t("display.rotationDegrees", "%1°").arg(Commons.I18n.formatNumber(0)),
+    { value: "0", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(0)),
       tooltip: strings.t("tooltip.rotationLandscape", "Landscape") },
-    { value: "1", label: strings.t("display.rotationDegrees", "%1°").arg(Commons.I18n.formatNumber(90)),
+    { value: "1", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(90)),
       tooltip: strings.t("tooltip.rotationPortraitCw", "Portrait, rotated clockwise") },
-    { value: "2", label: strings.t("display.rotationDegrees", "%1°").arg(Commons.I18n.formatNumber(180)),
+    { value: "2", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(180)),
       tooltip: strings.t("tooltip.rotationLandscapeFlipped", "Landscape, upside down") },
-    { value: "3", label: strings.t("display.rotationDegrees", "%1°").arg(Commons.I18n.formatNumber(270)),
+    { value: "3", label: strings.t("display.rotationDegrees", "%1°").arg(strings.formatNumber(270)),
       tooltip: strings.t("tooltip.rotationPortraitCcw", "Portrait, rotated counter-clockwise") }
   ]
   readonly property string rotationValue: selectedDisplayPreview
@@ -1729,8 +1729,8 @@ Panel {
       return strings.t("display.mirroring", "%1 · mirroring %2").arg(display.name).arg(display.mirrorOf)
     return strings.t("display.activeMode", "%1 · %2×%3 @ %4")
       .arg(display.name)
-      .arg(Commons.I18n.formatNumber(display.width))
-      .arg(Commons.I18n.formatNumber(display.height))
+      .arg(strings.formatNumber(display.width))
+      .arg(strings.formatNumber(display.height))
       .arg(Model.refreshLabel(Number(display.refreshRate), [], root.jsI18n))
   }
 
@@ -1833,8 +1833,8 @@ Panel {
               text: {
                 var parts = []
                 parts.push(strings.t("status.displaysOn", "%1 OF %2 ON")
-                  .arg(Commons.I18n.formatNumber(root.enabledDisplayCount))
-                  .arg(Commons.I18n.formatNumber(root.displays.length)))
+                  .arg(strings.formatNumber(root.enabledDisplayCount))
+                  .arg(strings.formatNumber(root.displays.length)))
                 var preset = root.currentTopologyPreset
                 if (root.displays.length > 1)
                   parts.push(preset === "duplicate" ? strings.t("status.topologyMirrored", "MIRRORED")
@@ -2095,7 +2095,7 @@ Panel {
               ColumnHeader {
                 text: strings.t("section.brightness", "BRIGHTNESS")
                 caption: root.brightnessAvailable
-                  ? strings.t("status.brightnessPercent", "%1%").arg(Commons.I18n.formatNumber(Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.brightnessPercent)))
+                  ? strings.t("status.brightnessPercent", "%1%").arg(strings.formatNumber(Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.brightnessPercent)))
                   : ""
               }
 
@@ -2148,7 +2148,7 @@ Panel {
 
               ColumnHeader {
                 text: strings.t("section.textSize", "TEXT SIZE")
-                caption: strings.t("text.sizePx", "%1px").arg(Commons.I18n.formatNumber(textSizeSlider.dragging
+                caption: strings.t("text.sizePx", "%1px").arg(strings.formatNumber(textSizeSlider.dragging
                   ? root.textSizeStops[Math.round(textSizeSlider.liveValue)]
                   : root.displayedTextPx()))
               }
@@ -2363,7 +2363,7 @@ Panel {
                   root.layoutConfirmationSeconds === 1
                     ? "Keep these display settings? Reverting in %1 second."
                     : "Keep these display settings? Reverting in %1 seconds.")
-                  .arg(Commons.I18n.formatNumber(root.layoutConfirmationSeconds))
+                  .arg(strings.formatNumber(root.layoutConfirmationSeconds))
                 textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
@@ -2420,7 +2420,7 @@ Panel {
                   ? (root.layoutProcessAction === "keep" ? strings.t("action.keeping", "Keeping…")
                      : root.displayConfirmationPolicy.kind === "choose-profile" ? strings.t("action.chooseProfileBelow", "Choose a profile below")
                      : root.displayConfirmationPolicy.kind === "identify-first" ? strings.t("action.identifyFirst", "Identify first")
-                     : strings.t("action.keepCountdown", "Keep (%1)").arg(Commons.I18n.formatNumber(root.layoutConfirmationSeconds)))
+                     : strings.t("action.keepCountdown", "Keep (%1)").arg(strings.formatNumber(root.layoutConfirmationSeconds)))
                   : (root.layoutApplying ? strings.t("action.applying", "Applying…") : strings.t("action.apply", "Apply"))
                 enabled: !root.layoutApplying && (root.layoutConfirmationPending || root.layoutDirty)
                 active: root.layoutDirty || root.layoutConfirmationPending
@@ -2472,7 +2472,7 @@ Panel {
                     text: modelData === 10 ? "0" : String(modelData)
                     tooltipText: modelData === 10
                       ? strings.t("tooltip.toggleWorkspace10", "Toggle workspace 10 (0 key) for the selected display")
-                      : strings.t("tooltip.toggleWorkspace", "Toggle workspace %1 for the selected display").arg(Commons.I18n.formatNumber(modelData))
+                      : strings.t("tooltip.toggleWorkspace", "Toggle workspace %1 for the selected display").arg(strings.formatNumber(modelData))
                     selected: root.workspaceOwner(modelData) === root.selectedMonitorName
                     hasCursor: root.cursorActive && root.focusSection === "workspaces" && root.selectedIndex === index
                     enabled: !root.settingsBusy
@@ -2882,7 +2882,7 @@ Panel {
                     text: modelData.label + (modelData.edidOnly ? " *" : "")
                     tooltipText: modelData.edidOnly
                       ? strings.t("tooltip.edidRefreshRate", "Read from the monitor's EDID. Hyprland did not offer it, so the connection may not carry it; the preview reverts on its own.")
-                      : strings.t("display.refreshHz", "%1 Hz").arg(Commons.I18n.formatNumber(Number(modelData.refreshRate), 2))
+                      : strings.t("display.refreshHz", "%1 Hz").arg(strings.formatNumber(Number(modelData.refreshRate), 2))
                     bordered: true
                     active: root.refreshRateValue === modelData.value
                     hasCursor: root.cursorActive && root.focusSection === "refreshRate" && root.selectedIndex === index
@@ -2912,7 +2912,7 @@ Panel {
                 text: strings.t("section.scale", "SCALE")
                 caption: root.recommendedScaleValue
                   ? strings.t("scale.suggestedForSize", "SUGGESTED %1x FOR THIS SIZE")
-                      .arg(Commons.I18n.formatNumber(Number(root.effectiveScale(root.recommendedScaleValue))))
+                      .arg(strings.formatNumber(Number(root.effectiveScale(root.recommendedScaleValue))))
                   : strings.t("scale.sizeOfEverything", "SIZE OF EVERYTHING ON SCREEN")
               }
 
@@ -2989,7 +2989,7 @@ Panel {
                 text: strings.t("section.displayHealth", "DISPLAY HEALTH")
                 caption: root.displayHealth.issues.length
                   ? strings.tn("status.issuesToReview", root.displayHealth.issues.length, "%1 TO REVIEW")
-                      .arg(Commons.I18n.formatNumber(root.displayHealth.issues.length))
+                      .arg(strings.formatNumber(root.displayHealth.issues.length))
                   : strings.t("status.allGood", "ALL GOOD")
               }
 
@@ -3014,7 +3014,7 @@ Panel {
                 Button {
                   width: parent.cellWidth
                   text: strings.t("action.previewSafeRepair", "Preview safe repair")
-                  tooltipText: strings.t("tooltip.previewSafeRepair", "Turns every display on side by side at advertised modes and clears mirroring. Reverts in %1 seconds unless kept.").arg(Commons.I18n.formatNumber(root.layoutConfirmationDuration))
+                  tooltipText: strings.t("tooltip.previewSafeRepair", "Turns every display on side by side at advertised modes and clears mirroring. Reverts in %1 seconds unless kept.").arg(strings.formatNumber(root.layoutConfirmationDuration))
                   bordered: true
                   enabled: root.displayHealth.repairable && !root.assistanceBusy
                   foreground: root.bar.foreground
@@ -3143,7 +3143,7 @@ Panel {
     required property int scaleIndex
     readonly property string formattedScale: {
       var raw = root.effectiveScale(scaleValue)
-      return raw !== "" ? Commons.I18n.formatNumber(Number(raw)) : ""
+      return raw !== "" ? strings.formatNumber(Number(raw)) : ""
     }
 
     text: root.recommendedScaleValue === scaleValue

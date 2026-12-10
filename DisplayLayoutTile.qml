@@ -2,6 +2,7 @@ import QtQuick
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "I18n.js" as PluginI18n
 
 BorderSurface {
   id: tile
@@ -31,6 +32,12 @@ BorderSurface {
   signal dragFinished(string name, real canvasX, real canvasY)
   signal pointerSelected()
   signal monitorSelected()
+
+  function fmtNum(value, decimals) {
+    return tile.strings && typeof tile.strings.formatNumber === "function"
+      ? tile.strings.formatNumber(value, decimals)
+      : PluginI18n.defaultFormatNumber(value, decimals)
+  }
 
   x: drag.active ? dragStartX + drag.activeTranslation.x : display.x
   y: drag.active ? dragStartY + drag.activeTranslation.y : display.y
@@ -72,8 +79,8 @@ BorderSurface {
                  : "Mirror of %1").arg(tile.display.mirrorOf) + " · "
              : tile.display.name + " · ")
         + (tile.display.modeLabel
-           || Commons.I18n.formatNumber(Math.round(tile.display.logicalWidth))
-              + " × " + Commons.I18n.formatNumber(Math.round(tile.display.logicalHeight)))
+           || fmtNum(Math.round(tile.display.logicalWidth))
+              + " × " + fmtNum(Math.round(tile.display.logicalHeight)))
       textFormat: Text.PlainText
       color: tile.display.mirrorOf && tile.display.mirrorOf !== "none"
         ? Commons.Color.accent
@@ -123,7 +130,7 @@ BorderSurface {
 
         Text {
           anchors.centerIn: parent
-          text: "+" + Commons.I18n.formatNumber(tile.hiddenWorkspaceCount)
+          text: "+" + fmtNum(tile.hiddenWorkspaceCount)
           textFormat: Text.PlainText
           color: tile.foreground
           font.family: tile.fontFamily

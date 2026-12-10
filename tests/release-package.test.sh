@@ -82,14 +82,25 @@ if find . -type l -print -quit | grep -q .; then
 fi
 
 test -s I18n.js
+test -s PluginTranslations.qml
+test -s ShellTranslations.qml
 test -s i18n/en.json
 if [[ -d i18n/.parts ]]; then
   echo "release package must not ship i18n/.parts" >&2
   exit 1
 fi
 
-rg -q 'Commons\.Translations' Panel.qml
+rg -q 'Commons\.Translations' ShellTranslations.qml
+rg -q 'PluginTranslations' Panel.qml
 rg -q 'Qt\.resolvedUrl\("i18n"\)' Panel.qml
+
+for qml_file in *.qml; do
+  [[ $qml_file == "ShellTranslations.qml" ]] && continue
+  if rg -q 'Commons\.(Translations|I18n)' "$qml_file"; then
+    echo "$qml_file must not reference Commons.Translations or Commons.I18n directly" >&2
+    exit 1
+  fi
+done
 
 for catalog in i18n/*.json; do
   jq -e '

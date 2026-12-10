@@ -1,37 +1,26 @@
 // Staged topology operations: enable/disable, validation, and payload
 // construction for full-topology transactions. Pure functions, node-testable.
 
-function formatArgs(template, args) {
-  var text = String(template === undefined || template === null ? "" : template)
-  if (!args || !args.length) return text
-  return text.replace(/%([1-9]\d*)/g, function(match, indexText) {
-    var index = Number(indexText) - 1
-    return index >= 0 && index < args.length && args[index] !== undefined
-      ? String(args[index])
-      : match
-  })
-}
+var _I18n = typeof require === "function" ? require("./I18n.js") : null
 
 function tr(i18n, key, fallback, args) {
-  var raw = i18n && typeof i18n.t === "function"
-    ? i18n.t(key, fallback)
-    : (fallback !== undefined ? fallback : key)
-  return formatArgs(raw, args)
+  if (_I18n) return _I18n.tr(i18n, key, fallback, args)
+  if (i18n && typeof i18n.t === "function") return i18n.t(key, fallback, args)
+  var raw = String(fallback !== undefined ? fallback : key)
+  return args && args.length ? raw.replace(/%([1-9]\d*)/g, function(m, i) { return args[i - 1] !== undefined ? String(args[i - 1]) : m }) : raw
 }
 
 function trn(i18n, key, count, fallback, args) {
-  var raw = i18n && typeof i18n.tn === "function"
-    ? i18n.tn(key, count, fallback)
-    : (fallback !== undefined ? fallback : key)
-  return formatArgs(raw, args)
+  if (_I18n) return _I18n.trn(i18n, key, count, fallback, args)
+  if (i18n && typeof i18n.tn === "function") return i18n.tn(key, count, fallback, args)
+  var raw = String(fallback !== undefined ? fallback : key)
+  return args && args.length ? raw.replace(/%([1-9]\d*)/g, function(m, i) { return args[i - 1] !== undefined ? String(args[i - 1]) : m }) : raw
 }
 
 function fmtNum(i18n, value, decimals) {
-  if (i18n && typeof i18n.formatNumber === "function")
-    return i18n.formatNumber(value, decimals)
-  var number = Number(value)
-  if (!isFinite(number)) return String(value)
-  return decimals !== undefined ? number.toFixed(decimals) : String(number)
+  if (_I18n) return _I18n.fmtNum(i18n, value, decimals)
+  if (i18n && typeof i18n.formatNumber === "function") return i18n.formatNumber(value, decimals)
+  var n = Number(value); return !isFinite(n) ? String(value) : (decimals !== undefined ? n.toFixed(decimals) : String(n))
 }
 
 function cleanTransform(transform) {

@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "I18n.js" as PluginI18n
 
 PanelWindow {
   id: overlay
@@ -17,6 +18,12 @@ PanelWindow {
   property alias canvasItem: arrangementCanvas
 
   signal closeRequested()
+
+  function fmtNum(value, decimals) {
+    return overlay.strings && typeof overlay.strings.formatNumber === "function"
+      ? overlay.strings.formatNumber(value, decimals)
+      : PluginI18n.defaultFormatNumber(value, decimals)
+  }
 
   visible: controller.expandedLayoutOpen && !controller.layoutConfirmationPending
   screen: targetScreen
@@ -118,7 +125,7 @@ PanelWindow {
               "arrange.subtitle",
               controller.enabledDisplayCount,
               "%1 displays · Drag each one to match your desk"
-            ).arg(Commons.I18n.formatNumber(controller.enabledDisplayCount))
+            ).arg(fmtNum(controller.enabledDisplayCount))
             textFormat: Text.PlainText
             color: Qt.darker(overlay.foreground, 1.35)
             font.family: overlay.fontFamily
@@ -189,7 +196,7 @@ PanelWindow {
                                     "Toggle workspace 10 (0 key) for the selected display")
                 : overlay.strings.t("arrange.workspace_tooltip",
                                     "Toggle workspace %1 for the selected display")
-                    .arg(Commons.I18n.formatNumber(modelData))
+                    .arg(fmtNum(modelData))
               selected: controller.workspaceOwner(modelData)
                 === controller.selectedMonitorName
               enabled: controller.selectedDisplay && !controller.layoutApplying
@@ -277,7 +284,7 @@ PanelWindow {
                 "arrange.footer_confirm",
                 controller.layoutConfirmationSeconds,
                 "Keep these display settings? Reverting in %1 seconds."
-              ).arg(Commons.I18n.formatNumber(controller.layoutConfirmationSeconds))
+              ).arg(fmtNum(controller.layoutConfirmationSeconds))
             if (controller.layoutError !== "") return controller.layoutError
             return controller.layoutDirty
               ? overlay.strings.t("arrange.footer_dirty",
@@ -320,7 +327,7 @@ PanelWindow {
               ? (controller.layoutProcessAction === "keep"
                  ? overlay.strings.t("arrange.keeping", "Keeping…")
                  : overlay.strings.t("arrange.keep_countdown", "Keep (%1)")
-                     .arg(Commons.I18n.formatNumber(controller.layoutConfirmationSeconds)))
+                     .arg(fmtNum(controller.layoutConfirmationSeconds)))
               : (controller.layoutApplying
                  ? overlay.strings.t("arrange.applying", "Applying…")
                  : overlay.strings.t("arrange.apply", "Apply"))

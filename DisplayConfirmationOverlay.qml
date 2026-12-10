@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "I18n.js" as PluginI18n
 import qs.Ui
 
 Item {
@@ -20,6 +21,12 @@ Item {
 
   signal keepRequested(string profileChoice, string profileId)
   signal revertRequested()
+
+  function fmtNum(value, decimals) {
+    return root.strings && typeof root.strings.formatNumber === "function"
+      ? root.strings.formatNumber(value, decimals)
+      : PluginI18n.defaultFormatNumber(value, decimals)
+  }
 
   readonly property string policyKind: String((keepPolicy || {}).kind || "keep")
   readonly property string policyProfileId: String((keepPolicy || {}).profileId || "")
@@ -98,7 +105,7 @@ Item {
             "confirm.countdown",
             root.remainingSeconds,
             "Reverting automatically in %1 seconds."
-          ).arg(Commons.I18n.formatNumber(root.remainingSeconds))
+          ).arg(fmtNum(root.remainingSeconds))
           textFormat: Text.PlainText
           color: Qt.darker(root.foreground, 1.35)
           font.family: root.fontFamily
@@ -143,7 +150,7 @@ Item {
             text: root.busy
               ? root.strings.t("confirm.working", "Working…")
               : root.strings.t("confirm.keep_countdown", "Keep (%1)")
-                  .arg(Commons.I18n.formatNumber(root.remainingSeconds))
+                  .arg(fmtNum(root.remainingSeconds))
             focusable: true
             bordered: true
             selected: true

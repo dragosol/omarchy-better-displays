@@ -56,11 +56,34 @@ function resolve(i18n) {
   return createTranslator(null, defaultFormatNumber)
 }
 
+function tr(i18n, key, fallback, args) {
+  var raw = i18n && typeof i18n.t === "function"
+    ? i18n.t(key, fallback)
+    : (fallback !== undefined ? fallback : key)
+  return args && args.length ? formatArgs(raw, args) : String(raw)
+}
+
+function trn(i18n, key, count, fallback, args) {
+  var raw = i18n && typeof i18n.tn === "function"
+    ? i18n.tn(key, count, fallback)
+    : (fallback !== undefined ? fallback : key)
+  return args && args.length ? formatArgs(raw, args) : String(raw)
+}
+
+function fmtNum(i18n, value, decimals) {
+  if (i18n && typeof i18n.formatNumber === "function")
+    return i18n.formatNumber(value, decimals)
+  return defaultFormatNumber(value, decimals)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     formatArgs: formatArgs,
     defaultFormatNumber: defaultFormatNumber,
     createTranslator: createTranslator,
-    resolve: resolve
+    resolve: resolve,
+    tr: tr,
+    trn: trn,
+    fmtNum: fmtNum
   }
 }

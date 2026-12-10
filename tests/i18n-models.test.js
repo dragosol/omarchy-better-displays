@@ -191,4 +191,24 @@ const rec = studioContext.recommendedSetup([
 ], "extend", Topology, trI18n)
 assert.equal(rec.summary, "Tüm ekranları yan yana etkinleştir.")
 
+// Test I18n.js shared helpers directly and vm/QML fallback paths (no require).
+assert.equal(I18n.tr(null, "k", "Display %1", [2]), "Display 2")
+assert.equal(I18n.tr(trI18n, "topology.constraint.output_lost", "%1 disconnected", ["Monitor %1"]), "Monitor %1 disconnected")
+assert.equal(I18n.trn(trI18n, "topology.duplicate.common_mode_changes", 1, "fallback", ["1920", "1080", "60", "1"]),
+  "Yineleme 1920 × 1080 @ 60 Hz kullanıyor; 1 ekran modu değişir.")
+assert.equal(I18n.fmtNum(null, 59.94, 2), "59.94")
+assert.equal(I18n.fmtNum(trI18n, 59.94, 2), "59,94")
+
+const modelVm = {}
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../Model.js"), "utf8"), modelVm)
+assert.equal(modelVm.brightnessName(98), "Sun blast")
+assert.equal(modelVm.brightnessName(98, trI18n), "Güneş patlaması")
+assert.equal(modelVm.availableResolutions(["1920x1080@60.00Hz"], "1920x1080")[0].label, "1920 × 1080 (Recommended)")
+assert.equal(modelVm.availableResolutions(["1920x1080@60.00Hz"], "1920x1080", trI18n)[0].label, "1920 × 1080 (Önerilen)")
+
+const topoVm = {}
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../TopologyModel.js"), "utf8"), topoVm)
+assert.equal(topoVm.validateTopologyPayload(overlapPayload).reason, "DP-1 and DP-2 would overlap")
+assert.equal(topoVm.validateTopologyPayload(overlapPayload, trI18n).reason, "DP-1 ve DP-2 çakışıyor")
+
 console.log("i18n models tests passed")
