@@ -2,6 +2,20 @@
 
 All notable user-visible changes to Better Displays Pro will be documented here.
 
+## [1.1.9] - 2026-12-31
+
+### Fixed
+
+- Remembered Hyprland rules (`displays-remembered.lua`) are now written in a
+  fixed order sorted by connector name, so alternating between a saved
+  profile's monitor order and Hyprland's live order no longer rewrites the
+  file and triggers a reload loop. Thanks @custosonlinux (#15).
+- External monitors without a real serial (including empty and placeholder EDID
+  serials such as `0x01010101` or all zeros) now always use connector names in
+  `displays-remembered.lua` instead of `desc:`, so an identical twin that
+  connects later or recovers after an EDID read failure is never matched by its
+  sibling's rule. Thanks @custosonlinux (#15).
+
 ## [1.1.8] - 2026-12-21
 
 ### Added

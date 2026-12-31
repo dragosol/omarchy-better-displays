@@ -190,9 +190,11 @@ you keep a change. A few things are worth knowing:
   workspace between dwindle and scrolling. So each kept layout is also written
   as plain Hyprland rules to
   `~/.local/state/omarchy/toggles/hypr/displays-remembered.lua`, which Omarchy
-  loads after `monitors.lua`. Displays are matched by monitor description (make,
-  model and serial), or by connector name when a description contains unusual
-  characters or is shared by identical monitors. The file only contains
+  loads after `monitors.lua`. Built-in panels and external displays with a real
+  serial are matched by monitor description (make, model and serial); external
+  displays without a real serial, or any display whose description contains
+  unusual characters or matches another connected display, are matched by
+  connector name. The file only contains
   `hl.monitor` and `hl.workspace_rule` calls built from validated names and
   numbers, plus, when a display is kept off, a guard that switches it off only
   while a display the layout keeps on is connected (read from

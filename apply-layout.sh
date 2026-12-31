@@ -610,17 +610,26 @@ sync_hyprland_rules() {
 
   lines=$(jq -r --argjson live "$live" --argjson modelines "$modelines" --argjson workspaces "$workspaces" '
     def safe_desc: test("^[A-Za-z0-9 ._()+-]{1,120}$");
+    def real_serial:
+      ((. // "") | tostring | sub("^\\s+"; "") | sub("\\s+$"; "")) as $s
+      | ($s | length) > 0
+      and ($s | test("^((0x)?0+|(0x)?f+|(0x)?0*01010101|16843009)$"; "i") | not);
     ($live | map({key: .name, value: (.description // "")}) | from_entries) as $desc
     # Hyprland matches desc: by prefix. Identical monitors without a real serial
     # share one description, so a desc: rule would land on both of them; those,
-    # and any description that prefixes another connected one, use the connector.
+    # any description that prefixes another connected one, and any external
+    # monitor without a real serial (whose twin may connect later or have lost
+    # its EDID) use the connector.
     | [$live[] | .description // "" | select(. != "")] as $descs
+    | ($live | map({key: .name, value: (((.serial | real_serial) or (.name | test("^(eDP|LVDS|DSI)-"))))}) | from_entries) as $unique
     | def ident($name): (($desc[$name] // "") as $d
-        | if ($d | safe_desc) and ([$descs[] | select(startswith($d))] | length) == 1
+        | if $unique[$name] and ($d | safe_desc) and ([$descs[] | select(startswith($d))] | length) == 1
           then "desc:" + $d else $name end);
     def num: tostring;
     def quoted_list: map("\"\(.)\"") | join(", ");
-    . as $payload
+    # Fixed order: the saved profile and live displays can list monitors in
+    # different orders, and each rewrite of the file reloads Hyprland.
+    sort_by(.name) | . as $payload
     | [.[] | select(.enabled == false) | ident(.name)] as $off
     | [.[] | select(.enabled != false)
         | "hl.monitor({ output = \"\(ident(.name))\", disabled = false, mode = \"\($modelines[.name] // "\(.width)x\(.height)@\(.refreshRate)")\", position = \"\(.x)x\(.y)\", scale = \(.scale | num), transform = \((.transform // 0) | num)"
